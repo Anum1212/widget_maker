@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Widgets
+import dev.widgetmaker.editor.home.HomeScreenSheet
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
@@ -61,6 +63,8 @@ import dev.widgetmaker.editor.panels.ColorTools
 import dev.widgetmaker.editor.panels.LocalColorTools
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.PreviewSnapshot
+import dev.widgetmaker.model.DataRef
+import dev.widgetmaker.model.DataValue
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -126,9 +130,12 @@ fun EditorScreen(vm: EditorViewModel) {
     }
 
     // Rule-builder "Try it out" values sit on top of the live data. A banner shows while they are active.
-    val shown = if (state.previewOverrides.isEmpty()) data else PreviewSnapshot(data, state.previewOverrides)
+    // Saved on/off switch states (flipped by home-screen taps) also sit on top of the live data.
+    val switches = state.project.state.map { (k, on) -> DataRef.WidgetState(k) to DataValue(if (on) "On" else "Off", bool = on) }.toMap()
+    val overrides = switches + state.previewOverrides
+    val shown = if (overrides.isEmpty()) data else PreviewSnapshot(data, overrides)
     val sources = LocalDataSources.current
-    LifecycleResumeEffect(sources) { sources?.refresh(); onPauseOrDispose { } }
+    LifecycleResumeEffect(sources) { sources?.refresh(); vm.syncStateFromStore(); onPauseOrDispose { } }
 
     CompositionLocalProvider(LocalDataSnapshot provides shown, LocalColorTools provides colorTools) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -207,6 +214,8 @@ fun EditorScreen(vm: EditorViewModel) {
 @Composable
 private fun TopBar(state: EditorState, vm: EditorViewModel, onPickBackground: () -> Unit, onResetBackground: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    var homeOpen by remember { mutableStateOf(false) }
+    if (homeOpen) HomeScreenSheet(onDismiss = { homeOpen = false })
     val glass = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.28f), contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.35f), disabledContainerColor = Color.Black.copy(alpha = 0.18f))
     Row(
         Modifier.fillMaxWidth()
@@ -236,6 +245,7 @@ private fun TopBar(state: EditorState, vm: EditorViewModel, onPickBackground: ()
                 DropdownMenuItem(text = { Text("Blur wallpaper") }, leadingIcon = { Icon(Icons.Rounded.BlurOn, null) }, onClick = { vm.setWallpaperMode(WallpaperMode.Blur); menu = false })
                 DropdownMenuItem(text = { Text("Preview on a photo…") }, leadingIcon = { Icon(Icons.Rounded.Image, null) }, onClick = { onPickBackground(); menu = false })
                 DropdownMenuItem(text = { Text("Use my wallpaper") }, onClick = { onResetBackground(); menu = false })
+                DropdownMenuItem(text = { Text("Home screen…") }, leadingIcon = { Icon(Icons.Rounded.Widgets, null) }, onClick = { homeOpen = true; menu = false })
             }
         }
         Spacer(Modifier.size(4.dp))

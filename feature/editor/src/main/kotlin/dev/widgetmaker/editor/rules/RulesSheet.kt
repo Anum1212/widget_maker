@@ -194,6 +194,8 @@ private fun kindsFor(layer: Layer): List<EffectKind> = when (layer) {
 fun RulesSheet(layer: Layer, state: EditorState, vm: EditorViewModel, onDismiss: () -> Unit) {
     val rules = layer.rules
     fun update(i: Int, r: VisualRule, key: String? = null) = vm.setRules(rules.mapIndexed { j, old -> if (j == i) r else old }, key)
+    // On/off switches (from "Switch on/off" tap actions) can drive rules too.
+    val dataOptions = RuleData + dev.widgetmaker.model.DataUsage.toggleKeys(state.project).map { DataRef.WidgetState(it) }
 
     ModalBottomSheet(
         onDismissRequest = { vm.clearPreview(); onDismiss() },
@@ -219,7 +221,7 @@ fun RulesSheet(layer: Layer, state: EditorState, vm: EditorViewModel, onDismiss:
             if (rules.isNotEmpty()) PreviewControls(rules, state, vm)
             rules.forEachIndexed { i, rule ->
                 RuleCard(
-                    index = i, rule = rule, layer = layer,
+                    index = i, rule = rule, layer = layer, dataOptions = dataOptions,
                     onChange = { r, key -> update(i, r, key) },
                     onDelete = { vm.setRules(rules.filterIndexed { j, _ -> j != i }) },
                 )
@@ -236,7 +238,7 @@ fun RulesSheet(layer: Layer, state: EditorState, vm: EditorViewModel, onDismiss:
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RuleCard(index: Int, rule: VisualRule, layer: Layer, onChange: (VisualRule, String?) -> Unit, onDelete: () -> Unit) {
+private fun RuleCard(index: Int, rule: VisualRule, layer: Layer, dataOptions: List<DataRef>, onChange: (VisualRule, String?) -> Unit, onDelete: () -> Unit) {
     val data = LocalDataSnapshot.current
     val matches = rule.enabled && RuleEngine.evaluate(rule.condition, data)
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -269,6 +271,7 @@ private fun RuleCard(index: Int, rule: VisualRule, layer: Layer, onChange: (Visu
                 }
                 flat.parts.forEachIndexed { ci, c ->
                     ConditionRow(
+                        dataOptions,
                         c,
                         onChange = { nc, key -> onChange(rule.copy(condition = flat.copy(parts = flat.parts.mapIndexed { j, o -> if (j == ci) nc else o }).toCondition()), key) },
                         onRemove = if (flat.parts.size > 1) {
@@ -322,11 +325,11 @@ private fun <T> Pill(text: String, options: List<T>, label: (T) -> String, onPic
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ConditionRow(c: Condition.Compare, onChange: (Condition.Compare, String?) -> Unit, onRemove: (() -> Unit)?) {
+private fun ConditionRow(dataOptions: List<DataRef>, c: Condition.Compare, onChange: (Condition.Compare, String?) -> Unit, onRemove: (() -> Unit)?) {
     val kind = c.data.kind()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Pill(
-            c.data.ruleLabel, RuleData, { it.ruleLabel }, { onChange(defaultCompare(it), null) },
+            c.data.ruleLabel, dataOptions, { it.ruleLabel }, { onChange(defaultCompare(it), null) },
             leading = { Icon(c.data.icon(), null, Modifier.size(18.dp), tint = c.data.chipColor()) }, color = c.data.chipColor(),
         )
         Pill(opLabel(c.op, kind), opsFor(kind), { opLabel(it, kind) }, { onChange(c.copy(op = it), null) })

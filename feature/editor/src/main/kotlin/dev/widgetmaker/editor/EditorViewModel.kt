@@ -11,6 +11,7 @@ import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.DataValue
 import dev.widgetmaker.model.VisualRule
 import dev.widgetmaker.model.withRules
+import dev.widgetmaker.model.withTapAction
 import dev.widgetmaker.model.Fill
 import dev.widgetmaker.model.FontRef
 import dev.widgetmaker.model.PathOp
@@ -509,4 +510,19 @@ class EditorViewModel(
     }
 
     fun clearPreview() = _state.update { it.copy(previewOverrides = emptyMap()) }
+
+    // ---- Home screen ------------------------------------------------------------------------
+
+    fun setTapAction(action: dev.widgetmaker.model.TapAction?) = editSelected { it.withTapAction(action) }
+
+    /**
+     * Toggle taps on the home screen change [WidgetProject.state] on disk. When the editor comes
+     * back, adopt that state without touching the design or the undo history.
+     */
+    fun syncStateFromStore() {
+        viewModelScope.launch {
+            val stored = store?.load() ?: return@launch
+            _state.update { s -> if (s.project.state == stored.state) s else s.copy(project = s.project.copy(state = stored.state)) }
+        }
+    }
 }

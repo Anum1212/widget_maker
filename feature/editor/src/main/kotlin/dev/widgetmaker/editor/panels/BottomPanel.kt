@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -64,6 +65,7 @@ import dev.widgetmaker.editor.EditorState
 import dev.widgetmaker.editor.EditorViewModel
 import dev.widgetmaker.editor.LayerThumbnail
 import dev.widgetmaker.editor.rules.RulesSheet
+import dev.widgetmaker.editor.home.TapActionSheet
 import androidx.compose.runtime.remember
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.CrossAlign
@@ -117,6 +119,11 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
         }
         Spacer(Modifier.size(12.dp))
         Text(layer.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        var tapOpen by remember { mutableStateOf(false) }
+        IconButton(onClick = { tapOpen = true }) {
+            BadgedBox(badge = { if (layer.tapAction != null) Badge() }) { Icon(Icons.Rounded.TouchApp, "When tapped") }
+        }
+        if (tapOpen) TapActionSheet(layer, vm, onDismiss = { tapOpen = false })
         var rulesOpen by remember { mutableStateOf(false) }
         IconButton(onClick = { rulesOpen = true }) {
             BadgedBox(badge = { if (layer.rules.isNotEmpty()) Badge { Text(layer.rules.size.toString()) } }) {

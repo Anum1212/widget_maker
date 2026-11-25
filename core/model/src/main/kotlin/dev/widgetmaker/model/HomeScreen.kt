@@ -1,0 +1,129 @@
+package dev.widgetmaker.model
+
+import dev.widgetmaker.model.geometry.Affine
+import dev.widgetmaker.model.geometry.Rect
+import dev.widgetmaker.model.geometry.Vec2
+import dev.widgetmaker.model.tree.LayoutEngine
+import kotlin.math.max
+import kotlin.math.min
+
+/** How a widget design fits a launcher cell area whose shape differs from the design. */
+enum class ScaleMode {
+    /** Whole design visible and centered. Empty space shows on two sides. */
+    Fit,
+    /** Fills the whole area, trimming the overflow on two sides. */
+    Fill,
+}
+
+/** Where the design lands in a w×h px area: px = offset + designUnit * scale. */
+data class Placement(val scale: Float, val offsetX: Float, val offsetY: Float) {
+    fun map(r: Rect) = Rect(offsetX + r.left * scale, offsetY + r.top * scale, offsetX + r.right * scale, offsetY + r.bottom * scale)
+
+    companion object {
+        fun compute(mode: ScaleMode, designW: Float, designH: Float, w: Float, h: Float): Placement {
+            val sx = w / designW
+            val sy = h / designH
+            val s = if (mode == ScaleMode.Fit) min(sx, sy) else max(sx, sy)
+            return Placement(s, (w - designW * s) / 2f, (h - designH * s) / 2f)
+        }
+    }
+}
+
+/** A tappable area on the home screen, in design units. */
+data class TapTarget(val layerId: String, val bounds: Rect, val action: TapAction)
+
+object TapTargets {
+    /**
+     * Visible layers with a tap action, bottom to top, so later targets sit on top.
+     * Bounds are the axis-aligned box around each (possibly rotated) layer, clipped to the widget.
+     * Rules are applied first, so a layer a rule hides can't be tapped.
+     */
+    fun collect(project: WidgetProject, data: DataSnapshot): List<TapTarget> {
+        val out = mutableListOf<TapTarget>()
+        fun walk(layers: List<Layer>, parent: Affine) {
+            for (raw in layers) {
+                val l = RuleEngine.apply(raw, data)
+                if (!l.visible || l.opacity <= 0f) continue
+                val world = parent * l.frame.toParent()
+                l.tapAction?.let { action ->
+                    val pts = listOf(Vec2(0f, 0f), Vec2(l.frame.width, 0f), Vec2(l.frame.width, l.frame.height), Vec2(0f, l.frame.height)).map(world::map)
+                    val r = Rect(
+                        max(0f, pts.minOf { it.x }), max(0f, pts.minOf { it.y }),
+                        min(project.width, pts.maxOf { it.x }), min(project.height, pts.maxOf { it.y }),
+                    )
+                    if (r.width > 0f && r.height > 0f) out += TapTarget(l.id, r, action)
+                }
+                if (l is Layer.Group) walk(LayoutEngine.arrange(l), world)
+            }
+        }
+        walk(project.layers, Affine.Identity)
+        return out
+    }
+}
+
+/** How often the home-screen widget needs redrawing, from the data it shows. */
+enum class RefreshNeed { Minute, Hour, Day, Events }
+
+object DataUsage {
+    /** Every data source the project reads: chips, rules and progress layers. */
+    fun refs(project: WidgetProject): Set<DataRef> {
+        val out = mutableSetOf<DataRef>()
+        fun cond(c: Condition) {
+            when (c) {
+                is Condition.Compare -> out += c.data
+                is Condition.AllOf -> c.conditions.forEach(::cond)
+                is Condition.AnyOf -> c.conditions.forEach(::cond)
+                is Condition.Not -> cond(c.condition)
+            }
+        }
+        fun walk(layers: List<Layer>) {
+            for (l in layers) {
+                l.rules.forEach { cond(it.condition) }
+                when (l) {
+                    is Layer.Text -> l.content.filterIsInstance<TextSegment.Chip>().forEach { out += it.data }
+                    is Layer.Progress -> out += l.source
+                    is Layer.Group -> walk(l.children)
+                    else -> Unit
+                }
+            }
+        }
+        walk(project.layers)
+        return out
+    }
+
+    /**
+     * The fastest clock-driven redraw the widget needs. Battery, media and weather are pushed by
+     * events instead. Seconds aren't possible on the home screen, so they count as minutes.
+     */
+    fun need(project: WidgetProject): RefreshNeed {
+        val refs = refs(project)
+        return when {
+            refs.any { it is DataRef.Time && (it.pattern.contains('m') || it.pattern.contains('s')) } -> RefreshNeed.Minute
+            refs.any { it is DataRef.Calendar && (it.field == CalendarField.When || it.field == CalendarField.MinutesUntil) } -> RefreshNeed.Minute
+            refs.any { it is DataRef.Time } -> RefreshNeed.Hour
+            refs.any { it is DataRef.Date || it is DataRef.Calendar } -> RefreshNeed.Day
+            else -> RefreshNeed.Events
+        }
+    }
+
+    /**
+     * What the widget would show right now. If this hasn't changed since the last draw, the
+     * redraw can be skipped. (Data classes make `equals` meaningful.)
+     */
+    fun signature(project: WidgetProject, data: DataSnapshot): List<Any> =
+        listOf(project) + refs(project).sortedBy { it.toString() }.map { data.resolve(it) }
+
+    /** Every on/off switch in the project: from "Switch on/off" tap actions and saved state. */
+    fun toggleKeys(project: WidgetProject): List<String> {
+        val keys = linkedSetOf<String>()
+        fun walk(layers: List<Layer>) {
+            for (l in layers) {
+                (l.tapAction as? TapAction.ToggleState)?.let { keys += it.key }
+                if (l is Layer.Group) walk(l.children)
+            }
+        }
+        walk(project.layers)
+        keys += project.state.keys
+        return keys.toList()
+    }
+}

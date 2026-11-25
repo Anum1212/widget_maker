@@ -19,10 +19,58 @@ import kotlinx.coroutines.flow.flowOf
 data class MediaInfo(val title: String, val artist: String, val album: String, val playing: Boolean)
 
 /**
- * Exists only so the user can grant notification access. Android requires that access before
- * any app may read other apps' media sessions. It never reads notifications.
+ * Exists so the user can grant notification access. Android requires that access before any app
+ * may read other apps' media sessions. It never reads notifications.
+ *
+ * Once access is granted, the system keeps this service connected. While connected it watches
+ * media sessions and redraws the home-screen widget when the song or play/pause state changes,
+ * so the widget needs no polling for media.
  */
-class StudioNotificationListener : NotificationListenerService()
+class StudioNotificationListener : NotificationListenerService() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val attached = mutableMapOf<MediaController, MediaController.Callback>()
+    private var sessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
+    private val redraw = Runnable { dev.widgetmaker.app.widget.WidgetUpdater.refreshAll(this, force = false) }
+
+    /** Collapses bursts (metadata + state + position) into one redraw. */
+    private fun scheduleRedraw() {
+        handler.removeCallbacks(redraw)
+        handler.postDelayed(redraw, 400)
+    }
+
+    override fun onListenerConnected() {
+        val sessions = getSystemService(MediaSessionManager::class.java)
+        val component = ComponentName(this, StudioNotificationListener::class.java)
+        fun attach(list: List<MediaController>?) {
+            attached.forEach { (c, cb) -> c.unregisterCallback(cb) }
+            attached.clear()
+            list?.forEach { c ->
+                val cb = object : MediaController.Callback() {
+                    override fun onMetadataChanged(metadata: MediaMetadata?) = scheduleRedraw()
+                    override fun onPlaybackStateChanged(state: PlaybackState?) = scheduleRedraw()
+                    override fun onSessionDestroyed() = scheduleRedraw()
+                }
+                c.registerCallback(cb, handler)
+                attached[c] = cb
+            }
+            scheduleRedraw()
+        }
+        val l = MediaSessionManager.OnActiveSessionsChangedListener { attach(it) }
+        sessionsListener = l
+        runCatching {
+            sessions.addOnActiveSessionsChangedListener(l, component, handler)
+            attach(sessions.getActiveSessions(component))
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        sessionsListener?.let { runCatching { getSystemService(MediaSessionManager::class.java).removeOnActiveSessionsChangedListener(it) } }
+        sessionsListener = null
+        attached.forEach { (c, cb) -> c.unregisterCallback(cb) }
+        attached.clear()
+        handler.removeCallbacks(redraw)
+    }
+}
 
 /** Reads the active media session (song, artist, playing or paused). Nothing leaves the device. */
 class MediaProvider(private val context: Context) {

@@ -160,6 +160,8 @@ fun ChipTextField(
     onChange: (List<TextSegment>) -> Unit,
     focusRequest: Int = 0,
     modifier: Modifier = Modifier,
+    /** Project-specific chips, such as on/off switches set up as tap actions. */
+    extraData: List<DataRef> = emptyList(),
 ) {
     val data = LocalDataSnapshot.current
     val (initialText, initialChips) = remember { encode(segments) }
@@ -207,7 +209,7 @@ fun ChipTextField(
         }
         Text("Insert Data", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(InsertableData) { ref -> DataChip(ref, data, onClick = { insert(ref) }) }
+            items(extraData + InsertableData) { ref -> DataChip(ref, data, onClick = { insert(ref) }) }
         }
     }
 

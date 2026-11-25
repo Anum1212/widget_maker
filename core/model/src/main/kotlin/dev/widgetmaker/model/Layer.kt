@@ -220,3 +220,11 @@ fun Layer.withRules(rules: List<VisualRule>): Layer = when (this) {
     is Layer.Progress -> copy(rules = rules)
     is Layer.Group -> copy(rules = rules)
 }
+
+fun Layer.withTapAction(action: TapAction?): Layer = when (this) {
+    is Layer.Shape -> copy(tapAction = action)
+    is Layer.Text -> copy(tapAction = action)
+    is Layer.Image -> copy(tapAction = action)
+    is Layer.Progress -> copy(tapAction = action)
+    is Layer.Group -> copy(tapAction = action)
+}

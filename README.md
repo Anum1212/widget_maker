@@ -5,7 +5,7 @@ Everything runs on the device.
 
 - [Architecture](docs/ARCHITECTURE.md): module layout, and how one renderer serves both the editor and the widget
 - [Schema](docs/SCHEMA.md): the `kotlinx.serialization` JSON format for widget projects
-- [Roadmap](docs/ROADMAP.md): milestones (Milestones 1–3 are done)
+- [Roadmap](docs/ROADMAP.md): milestones (Milestones 1–4 are done)
 
 ## Build
 
@@ -46,3 +46,12 @@ Added in Milestone 3:
   now show real data once connected from the chip sheet.
 - **⚡ Rules** on any layer, for example "If Battery % < 20 → Change color to red".
   Use **Try it out** to see a rule fire on the canvas without waiting for it.
+
+Added in Milestone 4:
+
+- **Background menu → Home screen… → Add to home screen** places the widget, which looks
+  exactly like the editor. Resize it freely; long-press → widget settings to choose Fit or Fill.
+- **☝ on any layer** sets what a tap does on the home screen: open an app, play/pause, next or
+  previous song, switch on/off, or open Widget Studio.
+- Clocks tick every minute while the screen is on and never wake the phone. Allow "Alarms &
+  reminders" from the Home screen sheet to make them exact.

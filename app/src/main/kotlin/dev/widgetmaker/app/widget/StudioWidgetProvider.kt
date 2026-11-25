@@ -1,83 +1,91 @@
 package dev.widgetmaker.app.widget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
-import android.widget.RemoteViews
-import dev.widgetmaker.app.MainActivity
-import dev.widgetmaker.app.R
+import android.os.SystemClock
+import android.view.KeyEvent
 import dev.widgetmaker.app.data.ProjectRepository
-import dev.widgetmaker.app.providers.DeviceData
-import dev.widgetmaker.model.Templates
-import dev.widgetmaker.app.data.AssetRepository
-import dev.widgetmaker.render.BitmapRenderer
-import dev.widgetmaker.render.FileRenderAssets
-import dev.widgetmaker.render.WidgetRenderer
+import dev.widgetmaker.model.MediaCommand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Home-screen host. It renders the project into a bitmap with the same [WidgetRenderer] the
- * editor uses, so the widget matches the editor exactly.
- *
- * In Milestone 1 it refreshes on save, on resize and on the system update period. Milestone 4 adds
- * minute ticks, battery and media receivers, WorkManager, and per-layer tap targets.
+ * Home-screen host. Drawing happens in [WidgetUpdater] and scheduling in [RefreshScheduler].
+ * This class reacts to the launcher, and to taps on Toggle and Media actions.
  */
 class StudioWidgetProvider : AppWidgetProvider() {
 
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refreshAsync(context, ids)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = async { WidgetUpdater.update(context, ids, force = true) }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) =
-        refreshAsync(context, intArrayOf(id))
+        async { WidgetUpdater.update(context, intArrayOf(id), force = true) }
 
-    private fun refreshAsync(context: Context, ids: IntArray) {
+    override fun onEnabled(context: Context) = RefreshScheduler.schedule(context)
+
+    override fun onDisabled(context: Context) = RefreshScheduler.cancel(context)
+
+    override fun onDeleted(context: Context, ids: IntArray) {
+        ids.forEach { WidgetSettings.clear(context, it); WidgetUpdater.forget(it) }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            ACTION_TOGGLE -> {
+                val key = intent.getStringExtra(EXTRA_KEY) ?: return
+                async {
+                    val repo = ProjectRepository(context)
+                    val p = repo.load() ?: return@async
+                    // save() refreshes every widget; the editor picks up the change when it next loads.
+                    repo.save(p.copy(state = p.state + (key to !(p.state[key] ?: false))))
+                }
+            }
+            ACTION_MEDIA -> {
+                val cmd = intent.getStringExtra(EXTRA_KEY)?.let { runCatching { MediaCommand.valueOf(it) }.getOrNull() } ?: return
+                sendMediaKey(context, cmd)
+            }
+            else -> super.onReceive(context, intent)
+        }
+    }
+
+    /**
+     * Media keys go to whichever app is playing. This needs no permission. When the song changes,
+     * the media listener (see StudioNotificationListener) triggers the redraw.
+     */
+    private fun sendMediaKey(context: Context, cmd: MediaCommand) {
+        val code = when (cmd) {
+            MediaCommand.PlayPause -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            MediaCommand.Next -> KeyEvent.KEYCODE_MEDIA_NEXT
+            MediaCommand.Previous -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        }
+        val audio = context.getSystemService(AudioManager::class.java)
+        val t = SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+        audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0))
+    }
+
+    private fun async(block: suspend () -> Unit) {
         val pending = goAsync()
         scope.launch {
-            try { render(context, ids) } finally { pending.finish() }
+            try { block() } finally { pending.finish() }
         }
     }
 
     companion object {
+        const val ACTION_TOGGLE = "dev.widgetmaker.studio.TOGGLE"
+        const val ACTION_MEDIA = "dev.widgetmaker.studio.MEDIA"
+        const val EXTRA_KEY = "key"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+        /** Called after every save: redraw now (forced, since the design changed) and re-plan the next tick. */
         fun refreshAll(context: Context) {
-            val mgr = AppWidgetManager.getInstance(context)
-            val ids = mgr.getAppWidgetIds(ComponentName(context, StudioWidgetProvider::class.java))
-            if (ids.isNotEmpty()) scope.launch { render(context, ids) }
-        }
-
-        private fun render(context: Context, ids: IntArray) {
-            val mgr = AppWidgetManager.getInstance(context)
-            val project = ProjectRepository.loadBlocking(context) ?: Templates.starter()
-            val data = DeviceData.get(context).snapshot(project.state)
-            val renderer = WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(context))) // one per thread; it reuses Paint objects
-            val density = context.resources.displayMetrics.density
-            val open = PendingIntent.getActivity(
-                context, 0, Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            for (id in ids) {
-                val (wDp, hDp) = sizeDp(mgr.getAppWidgetOptions(id), project.width, project.height)
-                val bmp = BitmapRenderer.render(project, (wDp * density).toInt(), (hDp * density).toInt(), data, renderer)
-                val views = RemoteViews(context.packageName, R.layout.widget_root).apply {
-                    setImageViewBitmap(R.id.widget_image, bmp)
-                    setOnClickPendingIntent(R.id.widget_root, open)
-                }
-                mgr.updateAppWidget(id, views)
-            }
-        }
-
-        /** Portrait size: launchers report min width and max height for portrait orientation. */
-        private fun sizeDp(o: Bundle, fallbackW: Float, fallbackH: Float): Pair<Float, Float> {
-            val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-            val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-            return (if (w > 0) w.toFloat() else fallbackW) to (if (h > 0) h.toFloat() else fallbackH)
+            WidgetUpdater.refreshAll(context, force = true)
+            RefreshScheduler.schedule(context)
         }
     }
 }

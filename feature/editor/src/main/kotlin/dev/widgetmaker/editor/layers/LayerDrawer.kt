@@ -159,4 +159,4 @@ private fun kindLabel(l: Layer, inAuto: Boolean): String = when (l) {
         is GroupLayout.AutoRow -> "Auto-Row · ${l.children.size}"
         is GroupLayout.AutoColumn -> "Auto-Column · ${l.children.size}"
     }
-} + if (inAuto) " · auto-placed" else ""
+} + (if (inAuto) " · auto-placed" else "") + (if (l.tapAction != null) " · tappable" else "")

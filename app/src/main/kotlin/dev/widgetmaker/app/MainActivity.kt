@@ -15,6 +15,8 @@ import dev.widgetmaker.app.providers.DeviceData
 import dev.widgetmaker.editor.EditorScreen
 import dev.widgetmaker.editor.EditorViewModel
 import dev.widgetmaker.editor.LocalDataSources
+import dev.widgetmaker.editor.LocalHomeScreenHost
+import dev.widgetmaker.app.widget.HomeScreenControl
 import dev.widgetmaker.editor.LocalRenderer
 import dev.widgetmaker.editor.theme.StudioTheme
 import dev.widgetmaker.render.FileRenderAssets
@@ -39,7 +41,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Same asset-aware renderer as the home-screen widget.
             val renderer = remember { WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(app))) }
-            CompositionLocalProvider(LocalRenderer provides renderer, LocalDataSources provides DeviceData.get(app)) {
+            CompositionLocalProvider(
+                LocalRenderer provides renderer,
+                LocalDataSources provides DeviceData.get(app),
+                LocalHomeScreenHost provides HomeScreenControl.get(app),
+            ) {
                 StudioTheme {
                     EditorScreen(viewModel(factory = factory))
                 }

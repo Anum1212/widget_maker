@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown in the launcher's widget picker: a frosted card with a clock and a battery ring. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="160dp"
+    android:viewportWidth="320" android:viewportHeight="160">
+    <path android:fillColor="#FF2B1E5C" android:pathData="M0,0h320v160h-320z" />
+    <path android:fillColor="#FF0F4C5C" android:fillAlpha="0.8" android:pathData="M320,0v160h-200z" />
+    <path android:fillColor="#40FFFFFF" android:strokeColor="#80FFFFFF" android:strokeWidth="1"
+        android:pathData="M36,8h248a28,28 0,0 1,28 28v88a28,28 0,0 1,-28 28h-248a28,28 0,0 1,-28 -28v-88a28,28 0,0 1,28 -28z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M32,40h120v36h-120z" android:fillAlpha="0.95" />
+    <path android:fillColor="#B3FFFFFF" android:pathData="M32,96h110v12h-110z" />
+    <path android:strokeColor="#FF55EFC4" android:strokeWidth="10" android:fillColor="#00000000"
+        android:pathData="M258,40a35,35 0,1 1,-0.1 0z" />
+</vector>

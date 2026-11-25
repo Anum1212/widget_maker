@@ -54,7 +54,10 @@ fun TextPanel(layer: Layer.Text, tab: TextTab, project: WidgetProject, vm: Edito
     val st = layer.style
     when (tab) {
         TextTab.Text -> key(layer.id) {
-            ChipTextField(layer.content, { segs -> vm.editSelected("content") { (it as Layer.Text).copy(content = segs) } }, focusRequest)
+            ChipTextField(
+                layer.content, { segs -> vm.editSelected("content") { (it as Layer.Text).copy(content = segs) } }, focusRequest,
+                extraData = dev.widgetmaker.model.DataUsage.toggleKeys(project).map { dev.widgetmaker.model.DataRef.WidgetState(it) },
+            )
         }
         TextTab.Font -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val importFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importFont) }

@@ -86,23 +86,44 @@ weather broadcasts (the emulator run covered the 12-hour clock, chip formats and
 preview). **Moved:** step counting goes to Milestone 6. Daily steps need the activity
 recognition permission and a midnight baseline.
 
-## Milestone 4: Home-screen integration
+## ✅ Milestone 4: Home-screen integration
 
-- Per-layer tap targets. The renderer emits hit rects, and `RemoteViews` overlays them with
-  transparent click areas (launch app, toggle state, media controls, open editor).
-- Battery-smart refresh:
-  - `ACTION_TIME_TICK` only while the screen is on, through a dynamic receiver in a
-    lightweight service, or exact minute alarms on 33+,
-  - battery and media receivers,
-  - `WorkManager` for slow sources,
-  - redraws skipped when the resolved snapshot hasn't changed.
-- Responsive scaling (fill, fit, or per-size variants) for 1×1 through 4×4+, and
-  `SizeF`-mapped RemoteViews on 31+.
-- A per-widget-instance project picker (configure activity).
+- **Tap actions for each layer** (the ☝ button in the layer panel): open an app (searchable
+  list with icons), play/pause, next or previous song (media keys, no permission needed),
+  switch on/off, or open Widget Studio. The model collects tap areas (`TapTargets`): rotated
+  and grouped layers become their bounding box, and layers hidden by a rule can't be tapped.
+  On the widget, 12 invisible slots positioned with `setViewPadding` sit over the bitmap.
+  That works on every Android version. Tapping empty space opens the editor.
+- **On/off switches:** a toggle tap flips a value saved in the project. Its "Toggle: name"
+  chip appears under Insert Data, and rules can test it. The editor picks up the new state
+  when it resumes.
+- **Responsive sizes:** on Android 12+ one bitmap is drawn per exact launcher size
+  (`RemoteViews(Map<SizeF, …>)`); earlier versions get portrait and landscape variants. The
+  bitmap memory budget is split across the variants.
+- **Fit or Fill for each widget:** a configure screen with live previews, which is optional
+  on Android 12+ and can be reopened from the launcher's widget settings.
+- **Battery-smart redraws (`RefreshScheduler`):**
+  - one non-waking RTC alarm for the next minute, hour or midnight, chosen from what the
+    design shows (`DataUsage.need`). It never wakes a sleeping phone. It's exact when
+    "Alarms & reminders" is allowed, otherwise Android may delay it slightly;
+  - push redraws from the media listener (song or play state), weather broadcasts, edits
+    and toggles;
+  - a 15-minute WorkManager job as the safety net (battery %), which survives reboots;
+  - reboot, clock and time-zone changes, and app updates reschedule everything;
+  - every redraw is skipped when nothing visible changed (`DataUsage.signature`).
+- **Home screen sheet** (background menu → Home screen…): how many copies are placed, the
+  redraw cadence in plain words, "Add to home screen" (pin request), and "Allow exact clock".
+- The widget picker shows a preview image.
+
+**Verified on the emulator (API 37, Pixel launcher):** adding the widget from the app, the
+widget matching the editor, tap → app launch, tap on empty space → editor, toggle tap →
+state saved, and the minute tick updating the clock. **Not verified:** the Android 8–11
+portrait and landscape variants, and media-key taps with a real player.
 
 ## Milestone 5: Projects, persistence and sharing
 
-- Room index of many projects, with the JSON body in DataStore or files. Duplicate, rename
+- Room index of many projects, with the JSON body in DataStore or files, and a project
+  picker in the widget configure screen so each placed widget can show a different design. Duplicate, rename
   and delete.
 - `.zip` export and import (`project.json` plus `fonts/` and `images/`), with schema migration.
 - A gallery of starter templates.
