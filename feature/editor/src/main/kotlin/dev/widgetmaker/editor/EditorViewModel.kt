@@ -6,7 +6,11 @@ import androidx.lifecycle.viewModelScope
 import dev.widgetmaker.model.Alignment9
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.CornerRadii
+import dev.widgetmaker.model.DataRef
 import dev.widgetmaker.model.DataSnapshot
+import dev.widgetmaker.model.DataValue
+import dev.widgetmaker.model.VisualRule
+import dev.widgetmaker.model.withRules
 import dev.widgetmaker.model.Fill
 import dev.widgetmaker.model.FontRef
 import dev.widgetmaker.model.PathOp
@@ -73,6 +77,8 @@ data class EditorState(
     val eyedropper: Boolean = false,
     /** Open bottom-panel tab per layer kind. It lives here so it survives the panel hiding during drags. */
     val panelTabs: Map<String, Int> = emptyMap(),
+    /** "Try it out" values from the rule builder, layered over the live data. */
+    val previewOverrides: Map<DataRef, DataValue> = emptyMap(),
     /** A short message for a snackbar (import failures and similar). */
     val message: String? = null,
 ) {
@@ -492,4 +498,15 @@ class EditorViewModel(
         eyedropperCallback = null
         _state.update { it.copy(eyedropper = false) }
     }
+
+    // ---- Rules ------------------------------------------------------------------------------
+
+    fun setRules(rules: List<VisualRule>, coalesceKey: String? = null) =
+        editSelected(coalesceKey?.let { "rules-$it" }) { it.withRules(rules) }
+
+    fun setPreview(ref: DataRef, value: DataValue?) = _state.update {
+        it.copy(previewOverrides = if (value == null) it.previewOverrides - ref else it.previewOverrides + (ref to value))
+    }
+
+    fun clearPreview() = _state.update { it.copy(previewOverrides = emptyMap()) }
 }

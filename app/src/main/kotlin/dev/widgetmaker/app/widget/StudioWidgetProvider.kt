@@ -55,7 +55,7 @@ class StudioWidgetProvider : AppWidgetProvider() {
         private fun render(context: Context, ids: IntArray) {
             val mgr = AppWidgetManager.getInstance(context)
             val project = ProjectRepository.loadBlocking(context) ?: Templates.starter()
-            val data = DeviceData(context).snapshot(project.state)
+            val data = DeviceData.get(context).snapshot(project.state)
             val renderer = WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(context))) // one per thread; it reuses Paint objects
             val density = context.resources.displayMetrics.density
             val open = PendingIntent.getActivity(

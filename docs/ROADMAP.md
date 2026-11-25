@@ -2,7 +2,7 @@
 
 Each milestone ends with an app you can install and use.
 
-## ✅ Milestone 1: Interactive canvas editor *(this commit)*
+## ✅ Milestone 1: Interactive canvas editor
 
 - Multi-module skeleton: `core/model`, `core/render`, `feature/editor`, `app`.
 - Full v1 JSON schema (layers, shapes, typography, chips, rules, tap actions) with unit tests.
@@ -53,14 +53,38 @@ Each milestone ends with an app you can install and use.
 **Still open:** asset clean-up when a layer is deleted (Milestone 5, with the zip bundles),
 and combining shapes that sit in different groups.
 
-## Milestone 3: Data providers and the visual rule builder
+## ✅ Milestone 3: Data providers and the visual rule builder
 
-- A `DataProvider` interface per source (time, battery, media session through
-  NotificationListener, local weather through a user-chosen on-device source, calendar, steps),
-  all on-device.
-- Chip formatting sheet (12/24h, date styles, units).
-- Visual rule builder: `If [chip] [op] [value] → [effect]` with pickers, AND/OR grouping and
-  live preview toggles that simulate values ("Preview battery at 15%").
+- **One data hub (`app/providers/DeviceData`)**, shared by the editor stream and the widget
+  snapshot. Everything stays on the device.
+  - **Time and date:** ticks every second. For rules, time is the hour as a decimal (18.5 = 6:30 PM).
+  - **Battery:** percent and charging.
+  - **Media:** song, artist, album and playing state from the active media session. Needs
+    notification access through `StudioNotificationListener`, which never reads notifications.
+  - **Weather:** no network. It comes from on-device weather apps that broadcast the open
+    Gadgetbridge format (`WeatherBroadcastReceiver`; untested against a real app), or from
+    values typed into the chip sheet. °C or °F per chip.
+  - **Calendar:** next event in the coming week (title, time, "in 25 min", minutes until),
+    with `READ_CALENDAR` asked for only from the calendar chip sheet.
+- **12-hour clock with AM/PM:** a "Clock 12h" tile, a "Time 12h" chip, and a clock style
+  picker: 24-hour, 12-hour + AM/PM, 12-hour, AM/PM alone, with seconds, hour, minutes.
+- **Chip format sheet:** tap a chip under "In this text". It has style tiles rendered with
+  live values (time and date styles), field and unit choices, and a status card for each
+  source with "Allow access", "Allow calendar" or a weather entry form.
+- **Visual rule builder** (⚡ in the layer panel, with a count badge):
+  - `If [data] [comparison] [value]` pills, "all match" or "any match" grouping, and the
+    changes: color, outline, fade, show/hide, rotate and move.
+  - Each rule shows "Active now" or "Not active" live.
+  - **Try it out** gives sliders and switches for exactly the values the rules read. The
+    canvas previews them while the sheet stays half open, and they are cleared when the
+    sheet closes.
+- Sources are re-checked when the app resumes, so permissions granted in Settings take
+  effect right away.
+
+**Not verified on a device yet:** reading live media sessions, real calendar events and
+weather broadcasts (the emulator run covered the 12-hour clock, chip formats and rule
+preview). **Moved:** step counting goes to Milestone 6. Daily steps need the activity
+recognition permission and a midnight baseline.
 
 ## Milestone 4: Home-screen integration
 
@@ -86,6 +110,7 @@ and combining shapes that sit in different groups.
 ## Milestone 6: Polish
 
 - Multi-select and marquee selection, align and distribute.
+- Step counting (daily steps chip; needs activity recognition and a midnight baseline).
 - Keyboard nudging, zoom and pan of the canvas, rulers.
 - Accessibility pass (TalkBack labels for layers, minimum touch targets), and a performance
   pass with path and shader caching per layer revision.

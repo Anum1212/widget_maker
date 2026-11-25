@@ -212,3 +212,11 @@ sealed interface ProgressStyle {
         val roundCaps: Boolean = true,
     ) : ProgressStyle
 }
+
+fun Layer.withRules(rules: List<VisualRule>): Layer = when (this) {
+    is Layer.Shape -> copy(rules = rules)
+    is Layer.Text -> copy(rules = rules)
+    is Layer.Image -> copy(rules = rules)
+    is Layer.Progress -> copy(rules = rules)
+    is Layer.Group -> copy(rules = rules)
+}

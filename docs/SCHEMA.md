@@ -56,8 +56,11 @@ sealed FontRef  ├─ "builtin"(family)  └─ "asset"(assetId)
 sealed TextSegment  ├─ "text"(text)  └─ "chip"(data: DataRef)
 
 sealed DataRef                                                 // the "data chips"
- ├─ "time"(pattern)  ├─ "date"(pattern)  ├─ "battery"(field: Percent|Charging)
- ├─ "weather"(field) ├─ "media"(field: Title|Artist|Album|IsPlaying)  └─ "state"(key)
+ ├─ "time"(pattern: "HH:mm" 24h · "h:mm a" 12h with AM/PM · "a" AM/PM alone)
+ ├─ "date"(pattern)  ├─ "battery"(field: Percent|Charging)
+ ├─ "weather"(field, unit: Celsius|Fahrenheit)  ├─ "media"(field: Title|Artist|Album|IsPlaying)
+ ├─ "calendar"(field: Title|StartTime|When|MinutesUntil)                 // Milestone 3
+ └─ "state"(key)
 
 VisualRule(id, condition: Condition, effects: List<Effect>, enabled)
 sealed Condition

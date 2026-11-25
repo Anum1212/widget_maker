@@ -5,7 +5,7 @@ Everything runs on the device.
 
 - [Architecture](docs/ARCHITECTURE.md): module layout, and how one renderer serves both the editor and the widget
 - [Schema](docs/SCHEMA.md): the `kotlinx.serialization` JSON format for widget projects
-- [Roadmap](docs/ROADMAP.md): milestones (Milestones 1 and 2 are done)
+- [Roadmap](docs/ROADMAP.md): milestones (Milestones 1–3 are done)
 
 ## Build
 
@@ -37,3 +37,12 @@ Added in Milestone 2:
 - In any color row, **pick with the eyedropper** or tap **+** for the full picker, where you
   can save swatches. Gradients support many stops: tap the bar to add one, drag to move it.
 - **Font → Import** adds a `.ttf`/`.otf` font.
+
+Added in Milestone 3:
+
+- **Add → Clock 12h** gives a 12-hour clock with AM/PM. Tap any chip under "In this text"
+  to switch between 24-hour, 12-hour, AM/PM only, seconds, date styles or °C/°F.
+- New chips: **Next Event** and **Starts In** (calendar). **Current Song** and **Weather**
+  now show real data once connected from the chip sheet.
+- **⚡ Rules** on any layer, for example "If Battery % < 20 → Change color to red".
+  Use **Try it out** to see a rule fire on the canvas without waiting for it.

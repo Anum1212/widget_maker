@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ToggleOn
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import dev.widgetmaker.editor.LocalDataSnapshot
 import dev.widgetmaker.editor.theme.StudioColors
 import dev.widgetmaker.model.BatteryField
+import dev.widgetmaker.model.CalendarField
 import dev.widgetmaker.model.DataRef
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.MediaField
@@ -93,6 +95,7 @@ fun DataRef.chipColor(): Color = when (this) {
     is DataRef.Battery -> StudioColors.ChipBattery
     is DataRef.Weather -> StudioColors.ChipWeather
     is DataRef.NowPlaying -> StudioColors.ChipMedia
+    is DataRef.Calendar -> StudioColors.ChipCalendar
     is DataRef.WidgetState -> StudioColors.ChipState
 }
 
@@ -102,6 +105,7 @@ fun DataRef.icon(): ImageVector = when (this) {
     is DataRef.Battery -> Icons.Rounded.BatteryStd
     is DataRef.Weather -> Icons.Rounded.WbSunny
     is DataRef.NowPlaying -> Icons.Rounded.MusicNote
+    is DataRef.Calendar -> Icons.Rounded.Event
     is DataRef.WidgetState -> Icons.Rounded.ToggleOn
 }
 
@@ -135,15 +139,21 @@ private class ChipTransformation(private val chips: List<DataRef>, private val d
 /** The chips offered in the Insert Data bar. */
 val InsertableData: List<DataRef> = listOf(
     DataRef.Time("HH:mm"),
+    DataRef.Time("h:mm a"),
     DataRef.Date("EEE, MMM d"),
     DataRef.Battery(BatteryField.Percent),
     DataRef.Weather(WeatherField.Temperature),
     DataRef.NowPlaying(MediaField.Title),
     DataRef.NowPlaying(MediaField.Artist),
+    DataRef.Calendar(CalendarField.Title),
+    DataRef.Calendar(CalendarField.When),
     DataRef.Weather(WeatherField.Condition),
 )
 
-/** Plain text and live data chips in one field, with an "Insert Data" bar underneath. */
+/**
+ * Plain text and live data chips in one field, with an "Insert Data" bar underneath.
+ * The chips already in the text are listed too; tap one to change its format (12/24-hour, date style, units).
+ */
 @Composable
 fun ChipTextField(
     segments: List<TextSegment>,
@@ -155,6 +165,7 @@ fun ChipTextField(
     val (initialText, initialChips) = remember { encode(segments) }
     var chips by remember { mutableStateOf(initialChips) }
     var value by remember { mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length))) }
+    var formatting by remember { mutableStateOf<Int?>(null) }
 
     // Pick up outside changes (undo, or another layer selected) without fighting the user's typing.
     LaunchedEffect(segments) {
@@ -167,6 +178,16 @@ fun ChipTextField(
     val focus = remember { FocusRequester() }
     LaunchedEffect(focusRequest) { if (focusRequest > 0) runCatching { focus.requestFocus() } }
 
+    fun insert(ref: DataRef) {
+        val newChips = chips + ref
+        val ch = (CHIP_BASE + newChips.lastIndex).toChar().toString()
+        val sel = value.selection
+        val t = value.text.replaceRange(sel.min, sel.max, ch)
+        chips = newChips
+        value = TextFieldValue(t, TextRange(sel.min + 1))
+        onChange(decode(t, newChips))
+    }
+
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = value,
@@ -176,28 +197,42 @@ fun ChipTextField(
             placeholder = { Text("Type text, then add live data below") },
             shape = MaterialTheme.shapes.medium,
         )
-        Text("Insert Data", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(InsertableData) { ref ->
-                AssistChip(
-                    onClick = {
-                        val newChips = chips + ref
-                        val ch = (CHIP_BASE + newChips.lastIndex).toChar().toString()
-                        val sel = value.selection
-                        val t = value.text.replaceRange(sel.min, sel.max, ch)
-                        chips = newChips
-                        value = TextFieldValue(t, TextRange(sel.min + 1))
-                        onChange(decode(t, newChips))
-                    },
-                    label = { Text("${ref.label}  ${data.resolve(ref).text}") },
-                    leadingIcon = {
-                        Box(Modifier.size(20.dp).padding(1.dp)) { Icon(ref.icon(), null, tint = ref.chipColor()) }
-                    },
-                    shape = CircleShape,
-                    colors = AssistChipDefaults.assistChipColors(containerColor = ref.chipColor().copy(alpha = 0.14f)),
-                    border = null,
-                )
+        // Chips in the text, in reading order, keyed by their index in [chips].
+        val present = value.text.filter(::isChip).map { it.code - CHIP_BASE }.filter { it in chips.indices }
+        if (present.isNotEmpty()) {
+            Text("In this text · tap to change the format", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(present) { idx -> DataChip(chips[idx], data, onClick = { formatting = idx }) }
             }
         }
+        Text("Insert Data", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(InsertableData) { ref -> DataChip(ref, data, onClick = { insert(ref) }) }
+        }
     }
+
+    formatting?.let { idx ->
+        val ref = chips.getOrNull(idx) ?: return@let
+        ChipFormatSheet(
+            ref = ref,
+            onChange = { updated ->
+                val newChips = chips.toMutableList().also { it[idx] = updated }
+                chips = newChips
+                onChange(decode(value.text, newChips))
+            },
+            onDismiss = { formatting = null },
+        )
+    }
+}
+
+@Composable
+fun DataChip(ref: DataRef, data: DataSnapshot, onClick: () -> Unit) {
+    AssistChip(
+        onClick = onClick,
+        label = { Text("${ref.label}  ${data.resolve(ref).text}", maxLines = 1) },
+        leadingIcon = { Box(Modifier.size(20.dp).padding(1.dp)) { Icon(ref.icon(), null, tint = ref.chipColor()) } },
+        shape = CircleShape,
+        colors = AssistChipDefaults.assistChipColors(containerColor = ref.chipColor().copy(alpha = 0.14f)),
+        border = null,
+    )
 }

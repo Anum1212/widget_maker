@@ -1,0 +1,210 @@
+package dev.widgetmaker.editor.text
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.widgetmaker.editor.DataSource
+import dev.widgetmaker.editor.LocalDataSnapshot
+import dev.widgetmaker.editor.LocalDataSources
+import dev.widgetmaker.editor.panels.Segmented
+import dev.widgetmaker.model.BatteryField
+import dev.widgetmaker.model.CalendarField
+import dev.widgetmaker.model.DataRef
+import dev.widgetmaker.model.DataSnapshot
+import dev.widgetmaker.model.MediaField
+import dev.widgetmaker.model.TempUnit
+import dev.widgetmaker.model.WeatherField
+import dev.widgetmaker.model.label
+
+/** Clock styles. The first two are the everyday 24-hour and 12-hour (AM/PM) clocks. */
+val TimeStyles: List<Pair<String, String>> = listOf(
+    "HH:mm" to "24-hour",
+    "h:mm a" to "12-hour + AM/PM",
+    "h:mm" to "12-hour",
+    "a" to "AM/PM only",
+    "HH:mm:ss" to "24-hour + seconds",
+    "h:mm:ss a" to "12-hour + seconds",
+    "H" to "Hour (24)",
+    "h" to "Hour (12)",
+    "mm" to "Minutes",
+)
+
+val DateStyles: List<String> = listOf(
+    "EEE, MMM d", "EEEE", "EEEE, MMMM d", "MMM d", "d MMM yyyy",
+    "dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd", "d", "MMMM", "EEE",
+)
+
+/** Format and source settings for one data chip. Changes apply live. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> Unit) {
+    val data = LocalDataSnapshot.current
+    var current by remember { mutableStateOf(ref) }
+    fun set(r: DataRef) { current = r; onChange(r) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(current.icon(), null, tint = current.chipColor())
+                Spacer(Modifier.width(10.dp))
+                Text(current.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(data.resolve(current).text, style = MaterialTheme.typography.titleMedium, color = current.chipColor(), fontWeight = FontWeight.Bold)
+            }
+            when (val r = current) {
+                is DataRef.Time -> StyleGrid(TimeStyles.map { (p, name) -> DataRef.Time(p) to name }, r, data) { set(it) }
+                is DataRef.Date -> StyleGrid(DateStyles.map { DataRef.Date(it) to null }, r, data) { set(it) }
+                is DataRef.Battery -> Segmented(listOf(BatteryField.Percent to "Percent", BatteryField.Charging to "Charging"), r.field) { set(r.copy(field = it)) }
+                is DataRef.Weather -> {
+                    Segmented(
+                        listOf(WeatherField.Temperature to "Now", WeatherField.High to "High", WeatherField.Low to "Low", WeatherField.Condition to "Sky"),
+                        r.field,
+                    ) { set(r.copy(field = it)) }
+                    if (r.field != WeatherField.Condition) {
+                        Segmented(listOf(TempUnit.Celsius to "°C", TempUnit.Fahrenheit to "°F"), r.unit) { set(r.copy(unit = it)) }
+                    }
+                    WeatherSource()
+                }
+                is DataRef.NowPlaying -> {
+                    Segmented(
+                        listOf(MediaField.Title to "Song", MediaField.Artist to "Artist", MediaField.Album to "Album", MediaField.IsPlaying to "Playing?"),
+                        r.field,
+                    ) { set(r.copy(field = it)) }
+                    MediaSource()
+                }
+                is DataRef.Calendar -> {
+                    Segmented(
+                        listOf(CalendarField.Title to "Title", CalendarField.StartTime to "Time", CalendarField.When to "Starts in", CalendarField.MinutesUntil to "Minutes"),
+                        r.field,
+                    ) { set(r.copy(field = it)) }
+                    CalendarSource()
+                }
+                is DataRef.WidgetState -> Text("Changes when this widget's toggle tap action fires.", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+/** Tiles that show each style rendered with live data ("1:45 PM", "Wednesday"). */
+@Composable
+private fun <T : DataRef> StyleGrid(options: List<Pair<T, String?>>, selected: DataRef, data: DataSnapshot, onPick: (T) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (ref, name) ->
+                    val isSel = ref == selected
+                    Surface(
+                        onClick = { onPick(ref) },
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (isSel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(data.resolve(ref).text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (name != null) Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceCard(title: String, detail: String, connected: Boolean, action: (@Composable () -> Unit)?) {
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                (if (connected) "● " else "○ ") + title, style = MaterialTheme.typography.labelLarge,
+                color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            action?.invoke()
+        }
+    }
+}
+
+@Composable
+fun MediaSource() {
+    val sources = LocalDataSources.current ?: return
+    val ctx = LocalContext.current
+    val status = sources.status.collectAsState().value[DataSource.Media] ?: return
+    SourceCard("Media", status.detail, status.connected, if (status.connected) null else {
+        { FilledTonalButton(onClick = { runCatching { ctx.startActivity(sources.mediaAccessIntent()) } }) { Text("Allow access") } }
+    })
+}
+
+@Composable
+fun CalendarSource() {
+    val sources = LocalDataSources.current ?: return
+    val status = sources.status.collectAsState().value[DataSource.Calendar] ?: return
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { sources.refresh() }
+    SourceCard("Calendar", status.detail, status.connected, if (status.connected) null else {
+        { FilledTonalButton(onClick = { ask.launch(Manifest.permission.READ_CALENDAR) }) { Text("Allow calendar") } }
+    })
+}
+
+@Composable
+fun WeatherSource() {
+    val sources = LocalDataSources.current ?: return
+    val status = sources.status.collectAsState().value[DataSource.Weather] ?: return
+    var temp by remember { mutableStateOf("") }
+    var high by remember { mutableStateOf("") }
+    var low by remember { mutableStateOf("") }
+    var sky by remember { mutableStateOf("") }
+    SourceCard("Weather", status.detail, status.connected) {
+        Text(
+            "Widget Studio never goes online. Weather apps that share with Gadgetbridge (for example Breezy Weather) " +
+                "can send it automatically. Or type today's weather in °C:",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val num = KeyboardOptions(keyboardType = KeyboardType.Number)
+            OutlinedTextField(temp, { temp = it }, Modifier.weight(1f), label = { Text("Now") }, singleLine = true, keyboardOptions = num)
+            OutlinedTextField(high, { high = it }, Modifier.weight(1f), label = { Text("High") }, singleLine = true, keyboardOptions = num)
+            OutlinedTextField(low, { low = it }, Modifier.weight(1f), label = { Text("Low") }, singleLine = true, keyboardOptions = num)
+        }
+        OutlinedTextField(sky, { sky = it }, Modifier.fillMaxWidth(), label = { Text("Sky (e.g. Sunny)") }, singleLine = true)
+        FilledTonalButton(
+            onClick = { temp.toDoubleOrNull()?.let { sources.setManualWeather(it, high.toDoubleOrNull(), low.toDoubleOrNull(), sky.trim()) } },
+            enabled = temp.toDoubleOrNull() != null,
+        ) { Text("Save weather") }
+    }
+}

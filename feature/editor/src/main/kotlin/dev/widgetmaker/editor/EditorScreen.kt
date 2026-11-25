@@ -60,6 +60,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import dev.widgetmaker.editor.panels.ColorTools
 import dev.widgetmaker.editor.panels.LocalColorTools
 import dev.widgetmaker.model.Argb
+import dev.widgetmaker.model.PreviewSnapshot
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -123,7 +125,12 @@ fun EditorScreen(vm: EditorViewModel) {
         }
     }
 
-    CompositionLocalProvider(LocalDataSnapshot provides data, LocalColorTools provides colorTools) {
+    // Rule-builder "Try it out" values sit on top of the live data. A banner shows while they are active.
+    val shown = if (state.previewOverrides.isEmpty()) data else PreviewSnapshot(data, state.previewOverrides)
+    val sources = LocalDataSources.current
+    LifecycleResumeEffect(sources) { sources?.refresh(); onPauseOrDispose { } }
+
+    CompositionLocalProvider(LocalDataSnapshot provides shown, LocalColorTools provides colorTools) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val canvasHeight = maxHeight * 0.68f
             Box(Modifier.fillMaxSize().drawWithContent { stage.record { this@drawWithContent.drawContent() }; drawLayer(stage) }) {

@@ -23,11 +23,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -49,7 +52,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,6 +63,8 @@ import androidx.compose.ui.unit.sp
 import dev.widgetmaker.editor.EditorState
 import dev.widgetmaker.editor.EditorViewModel
 import dev.widgetmaker.editor.LayerThumbnail
+import dev.widgetmaker.editor.rules.RulesSheet
+import androidx.compose.runtime.remember
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.CrossAlign
 import dev.widgetmaker.model.DataRef
@@ -109,6 +117,13 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
         }
         Spacer(Modifier.size(12.dp))
         Text(layer.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        var rulesOpen by remember { mutableStateOf(false) }
+        IconButton(onClick = { rulesOpen = true }) {
+            BadgedBox(badge = { if (layer.rules.isNotEmpty()) Badge { Text(layer.rules.size.toString()) } }) {
+                Icon(Icons.Rounded.Bolt, "Rules")
+            }
+        }
+        if (rulesOpen) RulesSheet(layer, state, vm, onDismiss = { rulesOpen = false })
         IconButton(onClick = vm::duplicateSelected) { Icon(Icons.Rounded.ContentCopy, "Duplicate") }
         IconButton(onClick = vm::deleteSelected) { Icon(Icons.Rounded.DeleteOutline, "Delete") }
         IconButton(onClick = { vm.select(null) }) { Icon(Icons.Rounded.Close, "Done") }
@@ -151,6 +166,17 @@ private fun AddPanel(vm: EditorViewModel) {
         item {
             ThumbnailTile("Clock", false, { vm.addText(listOf(TextSegment.Chip(DataRef.Time())), "Clock") }) {
                 Text("12:30", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        item {
+            ThumbnailTile("Clock 12h", false, { vm.addText(listOf(TextSegment.Chip(DataRef.Time("h:mm a"))), "Clock 12h") }) {
+                Text(
+                    buildAnnotatedString {
+                        append("12:30")
+                        withStyle(SpanStyle(fontSize = 10.sp)) { append(" PM") }
+                    },
+                    fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false,
+                )
             }
         }
         item {
