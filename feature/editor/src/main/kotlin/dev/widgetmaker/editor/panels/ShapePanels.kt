@@ -1,6 +1,9 @@
 package dev.widgetmaker.editor.panels
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +15,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.unit.dp
 import dev.widgetmaker.editor.EditorViewModel
 import dev.widgetmaker.editor.LayerThumbnail
+import dev.widgetmaker.editor.ThumbBackdrop
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.BooleanOp
 import dev.widgetmaker.model.CornerRadii
@@ -129,7 +138,55 @@ private fun ShapeGeometryTab(layer: Layer.Shape, vm: EditorViewModel) {
         MoreOptions("shape-${layer.id}") {
             if (spec is ShapeSpec.Rectangle) CornerEditor(spec.corners, maxR) { c, k -> vm.editSelected(k) { (it as Layer.Shape).copy(shape = ShapeSpec.Rectangle(c)) } }
             CutoutEditor(layer, vm)
+            CombineEditor(layer, vm)
             OutlineEditor(layer.stroke) { s, k -> vm.editSelected(k) { (it as Layer.Shape).copy(stroke = s) } }
+        }
+    }
+}
+
+private val OpLabels = listOf(PathOp.Merge to "Merge", PathOp.Cutout to "Cut out", PathOp.Intersect to "Overlap", PathOp.Exclude to "Exclude")
+
+/**
+ * Combines another shape into this one with a boolean op. The other layer becomes part of this
+ * outline, and existing combinations can be removed. Drag their diamond handles on the canvas.
+ */
+@Composable
+private fun CombineEditor(layer: Layer.Shape, vm: EditorViewModel) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Combine with another shape", style = MaterialTheme.typography.labelLarge)
+        InfoTip("Combine shapes", "Merges two shapes into one outline, or uses one to cut, overlap or exclude the other.") {
+            val c1 = Offset(size.width * 0.42f, size.height / 2f)
+            val c2 = Offset(size.width * 0.58f, size.height / 2f)
+            drawCircle(Color(0xFF7C6CFF), size.height * 0.32f, c1)
+            drawCircle(Color(0xFF00C2FF).copy(alpha = 0.7f), size.height * 0.32f, c2)
+        }
+    }
+    if (layer.booleanOps.isNotEmpty()) {
+        layer.booleanOps.forEachIndexed { i, op ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${OpLabels.first { it.first == op.op }.second} · ${op.shape::class.simpleName}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { vm.removeBooleanOp(i) }) { Text("Remove") }
+            }
+        }
+    }
+    val others = vm.combinableWithSelected()
+    if (others.isEmpty()) {
+        Text("Add another shape next to this one to combine them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    var target by remember(layer.id) { mutableStateOf<String?>(null) }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(others, key = { it.id }) { o ->
+            ThumbnailTile(o.name, target == o.id, { target = o.id }, size = 56.dp) {
+                Box(Modifier.fillMaxSize().background(ThumbBackdrop)) { LayerThumbnail(o, Modifier.fillMaxSize()) }
+            }
+        }
+    }
+    target?.let { id ->
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OpLabels.forEach { (op, label) ->
+                FilledTonalButton(onClick = { vm.combineSelectedWith(id, op); target = null }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(label) }
+            }
         }
     }
 }

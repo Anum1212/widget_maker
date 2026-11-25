@@ -13,7 +13,9 @@ import android.graphics.RectF
 import dev.widgetmaker.model.BlendMode
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.Fill
+import dev.widgetmaker.model.FillDirection
 import dev.widgetmaker.model.ImageFit
+import dev.widgetmaker.model.ProgressStyle
 import dev.widgetmaker.model.Layer
 import dev.widgetmaker.model.RuleEngine
 import dev.widgetmaker.model.Shadow
@@ -78,6 +80,7 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
             is Layer.Shape -> drawShape(canvas, l)
             is Layer.Text -> text.draw(canvas, l, data)
             is Layer.Image -> drawImage(canvas, l)
+            is Layer.Progress -> drawProgress(canvas, l, data)
             is Layer.Group -> drawGroup(canvas, l, data)
         }
         canvas.restoreToCount(save)
@@ -156,6 +159,52 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     private fun drawPlaceholder(canvas: Canvas, w: Float, h: Float) {
         FillShaders.applyTo(fillPaint, Fill.Solid(dev.widgetmaker.model.Argb.hex(0x33FFFFFF)), w, h)
         canvas.drawRect(0f, 0f, w, h, fillPaint)
+    }
+
+
+    private fun drawProgress(canvas: Canvas, layer: Layer.Progress, data: DataSnapshot) {
+        val w = layer.frame.width
+        val h = layer.frame.height
+        val frac = layer.fraction(data)
+        when (val s = layer.style) {
+            is ProgressStyle.Bar -> {
+                val path = ShapePaths.build(layer.shape, w, h)
+                layer.track?.let {
+                    fillPaint.style = Paint.Style.FILL
+                    FillShaders.applyTo(fillPaint, it, w, h)
+                    canvas.drawPath(path, fillPaint)
+                }
+                if (frac <= 0f) return
+                val save = canvas.save()
+                canvas.clipPath(path)
+                val r = when (s.direction) {
+                    FillDirection.LeftToRight -> RectF(0f, 0f, w * frac, h)
+                    FillDirection.RightToLeft -> RectF(w * (1f - frac), 0f, w, h)
+                    FillDirection.BottomToTop -> RectF(0f, h * (1f - frac), w, h)
+                    FillDirection.TopToBottom -> RectF(0f, 0f, w, h * frac)
+                }
+                fillPaint.style = Paint.Style.FILL
+                FillShaders.applyTo(fillPaint, layer.fill, w, h)
+                canvas.drawRect(r, fillPaint)
+                canvas.restoreToCount(save)
+            }
+            is ProgressStyle.Ring -> {
+                val t = s.thickness.coerceIn(0.5f, min(w, h) / 2f)
+                val oval = RectF(t / 2f, t / 2f, w - t / 2f, h - t / 2f)
+                strokePaint.pathEffect = null
+                strokePaint.strokeWidth = t
+                strokePaint.strokeCap = if (s.roundCaps) Paint.Cap.ROUND else Paint.Cap.BUTT
+                layer.track?.let {
+                    FillShaders.applyTo(strokePaint, it, w, h)
+                    canvas.drawArc(oval, s.startAngle, s.sweep, false, strokePaint)
+                }
+                if (frac > 0f) {
+                    FillShaders.applyTo(strokePaint, layer.fill, w, h)
+                    canvas.drawArc(oval, s.startAngle, s.sweep * frac, false, strokePaint)
+                }
+                strokePaint.strokeCap = Paint.Cap.BUTT
+            }
+        }
     }
 
     private fun drawGroup(canvas: Canvas, group: Layer.Group, data: DataSnapshot) {

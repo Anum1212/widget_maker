@@ -27,15 +27,31 @@ Each milestone ends with an app you can install and use.
   - undo/redo with slider coalescing, debounced autosave.
 - A home-screen widget drawn from the same renderer, refreshed on save and on resize.
 
-## Milestone 2: Shapes and type, complete
+## ✅ Milestone 2: Shapes and type, complete
 
-- Direct handles for boolean ops: drag the cut-out on the canvas, plus Merge and Intersect
-  between two selected layers (multi-select).
-- "Fit Inside Shape" on any single layer: auto-wrap the layer in a masked group.
-- Image layers (photo picker, copied into the project bundle) with cover and contain.
-- Imported `.ttf`/`.otf` fonts (`FontRef.Asset`), and an import button in the font browser.
-- Multi-stop gradient editor, color wheel with eyedropper from the wallpaper, saved swatches.
-- Rule-free progress layers (battery bar or ring) clipped to any shape.
+- **Boolean ops on the canvas:** each cut-out has a diamond handle you can drag. "Combine with
+  another shape" (Shape → More options) merges a sibling shape into the selected one as a
+  Merge, Cut out, Overlap or Exclude op, keeping its position and rotation. This replaced the
+  multi-select originally planned here; multi-select moves to Milestone 6.
+- **"Fit Inside Shape" for every layer type:** images and groups get a mask directly. Shapes,
+  text and progress layers are wrapped in a masked group with one tap (Size tab).
+- **Image layers:** added from the photo picker (no permission needed), downscaled to 2048 px
+  and copied into app storage. Fill, Fit or Stretch, with rounded corners or any mask shape.
+- **Imported fonts:** `.ttf`/`.otf` files are checked with `Typeface.Builder` before they are
+  accepted, and appear first in the live font browser.
+- **Color:**
+  - a multi-stop gradient editor (linear, radial and sweep; tap to add a stop, drag to move it),
+  - an HSV picker with opacity and hex input,
+  - an eyedropper that samples what is on screen (wallpaper or widget),
+  - saved swatches stored in the project (long-press to remove).
+- **Progress layers (`Layer.Progress`):** a bar that fills any shape in four directions, or a
+  ring or gauge arc. It is driven by battery % or weather, with its own empty and full values,
+  and rules can recolor it.
+- `FileRenderAssets` gives the editor and the widget the same imported fonts and images.
+- Panel tabs now survive the panel hiding during drags.
+
+**Still open:** asset clean-up when a layer is deleted (Milestone 5, with the zip bundles),
+and combining shapes that sit in different groups.
 
 ## Milestone 3: Data providers and the visual rule builder
 

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
@@ -43,7 +44,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.navigationBarsPadding
+import dev.widgetmaker.editor.panels.ColorTools
+import dev.widgetmaker.editor.panels.LocalColorTools
+import dev.widgetmaker.model.Argb
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -86,13 +102,31 @@ fun EditorScreen(vm: EditorViewModel) {
     }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { wallpaper.reload() }
 
-    BackHandler(state.layersOpen || state.selectedId != null) {
-        if (state.layersOpen) vm.setLayersOpen(false) else vm.select(null)
+    // Everything behind the panels is recorded into this layer, so the eyedropper can sample what you see.
+    val stage = rememberGraphicsLayer()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(state.message) {
+        state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
+    }
+    val colorTools = ColorTools(
+        saved = state.project.swatches,
+        save = vm::saveSwatch,
+        remove = vm::removeSwatch,
+        eyedropper = { cb -> vm.startEyedropper(cb) },
+    )
+
+    BackHandler(state.layersOpen || state.selectedId != null || state.eyedropper) {
+        when {
+            state.eyedropper -> vm.finishEyedropper(null)
+            state.layersOpen -> vm.setLayersOpen(false)
+            else -> vm.select(null)
+        }
     }
 
-    CompositionLocalProvider(LocalDataSnapshot provides data) {
+    CompositionLocalProvider(LocalDataSnapshot provides data, LocalColorTools provides colorTools) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val canvasHeight = maxHeight * 0.68f
+            Box(Modifier.fillMaxSize().drawWithContent { stage.record { this@drawWithContent.drawContent() }; drawLayer(stage) }) {
             WallpaperBackground(state.wallpaperMode, wallpaper, onLoaded = { wallpaperImage = it })
 
             Column(Modifier.fillMaxSize()) {
@@ -119,9 +153,25 @@ fun EditorScreen(vm: EditorViewModel) {
                     }
                 }
             }
+            }
+
+            if (state.eyedropper) {
+                EyedropperOverlay(
+                    onPick = { pos ->
+                        scope.launch {
+                            val px = runCatching {
+                                val bmp = stage.toImageBitmap().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                                bmp.getPixel(pos.x.toInt().coerceIn(0, bmp.width - 1), pos.y.toInt().coerceIn(0, bmp.height - 1))
+                            }.getOrNull()
+                            vm.finishEyedropper(px?.let { Argb(it) })
+                        }
+                    },
+                    onCancel = { vm.finishEyedropper(null) },
+                )
+            }
 
             AnimatedVisibility(
-                visible = state.interaction == Interaction.None,
+                visible = state.interaction == Interaction.None && !state.eyedropper,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -142,6 +192,7 @@ fun EditorScreen(vm: EditorViewModel) {
                 exit = slideOutHorizontally { it },
                 modifier = Modifier.align(Alignment.CenterEnd),
             ) { LayerDrawer(state, vm) }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp))
         }
     }
 }
@@ -183,6 +234,23 @@ private fun TopBar(state: EditorState, vm: EditorViewModel, onPickBackground: ()
         Spacer(Modifier.size(4.dp))
         IconButton(onClick = { vm.setLayersOpen(true) }, colors = glass, modifier = Modifier.background(Color.Transparent, CircleShape)) {
             Icon(Icons.Rounded.Layers, "Layers")
+        }
+    }
+}
+
+/** Full-screen tap catcher shown while the eyedropper is active. */
+@Composable
+private fun EyedropperOverlay(onPick: (Offset) -> Unit, onCancel: () -> Unit) {
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onPick(it) } }) {
+        Row(
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)
+                .background(Color.Black.copy(alpha = 0.7f), CircleShape).padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Colorize, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(8.dp))
+            Text("Tap anywhere to pick a color", color = Color.White, style = MaterialTheme.typography.labelLarge)
+            TextButton(onClick = onCancel) { Text("Cancel", color = Color.White) }
         }
     }
 }

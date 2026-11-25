@@ -153,6 +153,7 @@ private fun kindLabel(l: Layer, inAuto: Boolean): String = when (l) {
     is Layer.Shape -> "Shape"
     is Layer.Text -> "Text"
     is Layer.Image -> "Image"
+    is Layer.Progress -> if (l.style is dev.widgetmaker.model.ProgressStyle.Ring) "Progress ring" else "Progress bar"
     is Layer.Group -> when (l.layout) {
         GroupLayout.Freeform -> "Freeform Group · ${l.children.size}"
         is GroupLayout.AutoRow -> "Auto-Row · ${l.children.size}"

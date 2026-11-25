@@ -23,6 +23,8 @@ data class WidgetProject(
     val assets: List<Asset> = emptyList(),
     /** Values toggled by tap actions, keyed by [DataRef.WidgetState.key]. */
     val state: Map<String, Boolean> = emptyMap(),
+    /** Colors the user saved in this project, shown first in every color picker. */
+    val swatches: List<Argb> = emptyList(),
 ) {
     val bounds: Frame get() = Frame(0f, 0f, width, height)
 

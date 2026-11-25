@@ -1,5 +1,8 @@
 package dev.widgetmaker.editor.panels
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -59,6 +63,7 @@ import dev.widgetmaker.model.DataRef
 import dev.widgetmaker.model.Fill
 import dev.widgetmaker.model.GroupLayout
 import dev.widgetmaker.model.Layer
+import dev.widgetmaker.model.ProgressStyle
 import dev.widgetmaker.model.ShapeSpec
 import dev.widgetmaker.model.TextSegment
 import dev.widgetmaker.model.geometry.Frame
@@ -92,11 +97,11 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
         is Layer.Shape -> ShapeTab.entries.map { it.label }
         is Layer.Text -> TextTab.entries.map { it.label }
         is Layer.Group -> GroupTab.entries.map { it.label }
-        is Layer.Image -> listOf("Size")
+        is Layer.Image -> ImageTab.entries.map { it.label }
+        is Layer.Progress -> ProgressTab.entries.map { it.label }
     }
-    var tabIndex by rememberSaveable(layer::class.simpleName) { mutableStateOf(if (layer is Layer.Text) 0 else 0) }
-    if (tabIndex > tabs.lastIndex) tabIndex = 0
-    LaunchedEffect(state.editTextRequest) { if (state.editTextRequest > 0 && layer is Layer.Text) tabIndex = 0 }
+    val kind = layer::class.simpleName ?: "Layer"
+    val tabIndex = (state.panelTabs[kind] ?: 0).coerceIn(0, tabs.lastIndex)
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(dev.widgetmaker.editor.ThumbBackdrop)) {
@@ -111,7 +116,7 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
         items(tabs.size) { i ->
             FilterChip(
-                selected = i == tabIndex, onClick = { tabIndex = i }, label = { Text(tabs[i]) },
+                selected = i == tabIndex, onClick = { vm.setPanelTab(kind, i) }, label = { Text(tabs[i]) },
                 shape = CircleShape,
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -125,7 +130,8 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
             is Layer.Shape -> ShapePanel(layer, ShapeTab.entries[tabIndex], state.project, vm)
             is Layer.Text -> TextPanel(layer, TextTab.entries[tabIndex], state.project, vm, state.editTextRequest)
             is Layer.Group -> GroupPanel(layer, GroupTab.entries[tabIndex], state, vm)
-            is Layer.Image -> SizeTab(layer, state.project, vm)
+            is Layer.Image -> ImagePanel(layer, ImageTab.entries[tabIndex], state, vm)
+            is Layer.Progress -> ProgressPanel(layer, ProgressTab.entries[tabIndex], state, vm)
         }
     }
 }
@@ -134,6 +140,7 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
 
 @Composable
 private fun AddPanel(vm: EditorViewModel) {
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::importImage) }
     Text("Add to widget", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -144,6 +151,21 @@ private fun AddPanel(vm: EditorViewModel) {
         item {
             ThumbnailTile("Clock", false, { vm.addText(listOf(TextSegment.Chip(DataRef.Time())), "Clock") }) {
                 Text("12:30", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        item {
+            ThumbnailTile("Photo", false, { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                Icon(Icons.Rounded.Image, null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        item {
+            ThumbnailTile("Battery bar", false, { vm.addProgress(ring = false) }) {
+                LayerThumbnail(Layer.Progress(id = "pb", frame = Frame(0f, 0f, 48f, 14f)), Modifier.fillMaxSize(), padding = 0.15f)
+            }
+        }
+        item {
+            ThumbnailTile("Battery ring", false, { vm.addProgress(ring = true) }) {
+                LayerThumbnail(Layer.Progress(id = "pr", frame = Frame(0f, 0f, 40f, 40f), style = ProgressStyle.Ring(thickness = 6f)), Modifier.fillMaxSize(), padding = 0.2f)
             }
         }
         items(ShapeChoices) { (name, spec) ->
@@ -188,15 +210,6 @@ private fun DrawScope.drawLayoutDiagram(layout: GroupLayout) {
     }
 }
 
-private val MaskChoices: List<Pair<String, ShapeSpec?>> = listOf(
-    "None" to null,
-    "Rounded" to ShapeSpec.Rectangle(dev.widgetmaker.model.CornerRadii.all(20f)),
-    "Circle" to ShapeSpec.Ellipse,
-    "Squircle" to ShapeSpec.Squircle(),
-    "Hexagon" to ShapeSpec.Polygon(6, 4f),
-    "Arch" to ShapeSpec.Arch(),
-    "Blob" to ShapeSpec.Blob(seed = 3),
-)
 
 @Composable
 private fun GroupPanel(group: Layer.Group, tab: GroupTab, state: EditorState, vm: EditorViewModel) {
@@ -232,22 +245,7 @@ private fun GroupPanel(group: Layer.Group, tab: GroupTab, state: EditorState, vm
             }
         }
         GroupTab.Mask -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Fit Inside Shape", style = MaterialTheme.typography.labelLarge)
-                InfoTip("Fit Inside Shape", "Everything in this group is trimmed to the shape you pick, the way a photo fits a frame.") {
-                    val c = Offset(size.width / 2f, size.height / 2f)
-                    drawRect(Color(0xFF4F8CFF).copy(alpha = 0.25f), Offset(size.width * 0.2f, 4f), Size(size.width * 0.6f, size.height - 8f))
-                    drawCircle(Color(0xFF4F8CFF), size.height * 0.38f, c)
-                }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(MaskChoices) { (name, spec) ->
-                    ThumbnailTile(name, group.mask?.let { m -> spec != null && m::class == spec::class } ?: (spec == null), { edit(null) { it.copy(mask = spec) } }, size = 56.dp) {
-                        if (spec == null) Text("—", style = MaterialTheme.typography.titleMedium)
-                        else LayerThumbnail(Layer.Shape(id = "m", frame = Frame(0f, 0f, 40f, 40f), shape = spec, fill = Fill.Solid(Argb.hex(0xFF4F8CFF))), Modifier.fillMaxSize(), padding = 0.2f)
-                    }
-                }
-            }
+            MaskPicker(group.mask) { m -> edit(null) { it.copy(mask = m) } }
         }
         GroupTab.Size -> SizeTab(group, state.project, vm)
     }

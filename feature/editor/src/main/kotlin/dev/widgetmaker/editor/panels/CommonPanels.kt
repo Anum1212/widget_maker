@@ -56,43 +56,6 @@ fun Fill?.primaryColor(): Color? = when (this) {
     null -> null
 }
 
-private enum class FillKind { Solid, Gradient }
-
-/** Solid color or two-color gradient, in a single compact control. */
-@Composable
-fun FillEditor(fill: Fill?, onChange: (Fill, String) -> Unit) {
-    val kind = if (fill is Fill.Solid || fill == null) FillKind.Solid else FillKind.Gradient
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Segmented(listOf(FillKind.Solid to "Solid", FillKind.Gradient to "Gradient"), kind) { k ->
-            val base = fill.primaryColor() ?: Color.White
-            when (k) {
-                FillKind.Solid -> onChange(Fill.Solid(base.toArgb32()), "fillkind")
-                FillKind.Gradient -> onChange(Fill.Linear(listOf(ColorStop(0f, base.toArgb32()), ColorStop(1f, Argb.hex(0xFF00CEC9))), 45f), "fillkind")
-            }
-        }
-        when (fill) {
-            is Fill.Linear -> {
-                val a = fill.stops.firstOrNull()?.color ?: Argb.White
-                val b = fill.stops.lastOrNull()?.color ?: Argb.White
-                Box(
-                    Modifier.fillMaxWidth().padding(vertical = 2.dp).height(28.dp).clip(RoundedCornerShape(14.dp))
-                        .background(Brush.linearGradient(listOf(a.toColor(), b.toColor()), start = Offset.Zero, end = Offset.Infinite)),
-                )
-                Text("Start", style = MaterialTheme.typography.labelLarge)
-                SwatchRow(a.toColor(), { onChange(fill.copy(stops = listOf(ColorStop(0f, it.toArgb32()), ColorStop(1f, b))), "gradA") })
-                Text("End", style = MaterialTheme.typography.labelLarge)
-                SwatchRow(b.toColor(), { onChange(fill.copy(stops = listOf(ColorStop(0f, a), ColorStop(1f, it.toArgb32()))), "gradB") })
-                LabeledSlider("Direction", fill.angle, 0f..360f, { onChange(fill.copy(angle = it), "angle") }, { "${it.roundToInt()}°" })
-            }
-            is Fill.Radial, is Fill.Sweep, is Fill.Mesh -> {
-                Text("This layer uses a special gradient from a Style preset. Pick a color to replace it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SwatchRow(null, { onChange(Fill.Solid(it.toArgb32()), "solid") })
-            }
-            else -> SwatchRow(fill.primaryColor(), { onChange(Fill.Solid(it.toArgb32()), "solid") })
-        }
-    }
-}
-
 /** Size, rotation and placement, shared by every layer type. */
 @Composable
 fun SizeTab(layer: Layer, project: WidgetProject, vm: EditorViewModel) {
@@ -116,6 +79,10 @@ fun SizeTab(layer: Layer, project: WidgetProject, vm: EditorViewModel) {
                 Spacer(Modifier.size(8.dp))
                 if (layer !is Layer.Group) FilledTonalButton(onClick = vm::groupSelected) { Text("Make Freeform Group") }
             }
+        }
+        // Images and groups have their own mask tabs. Every other layer gets wrapped in a masked group.
+        if (layer is Layer.Shape || layer is Layer.Text || layer is Layer.Progress) {
+            MaskPicker(null, includeNone = false) { m -> if (m != null) vm.fitInsideShape(m) }
         }
         MoreOptions("size-${layer.id}") {
             LabeledSlider("Opacity", layer.opacity * 100f, 0f..100f, { o -> vm.editSelected("opacity") { it.withBase(opacity = o / 100f) } }, { "${it.roundToInt()}%" })

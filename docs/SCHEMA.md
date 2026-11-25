@@ -16,13 +16,19 @@ Source of truth: `core/model/src/main/kotlin/dev/widgetmaker/model/`. Every type
 
 ```kotlin
 WidgetProject(schemaVersion, id, name, width, height, gridColumns, gridRows,
-              layers: List<Layer>, assets: List<Asset>, state: Map<String, Boolean>)
+              layers: List<Layer>, assets: List<Asset>, state: Map<String, Boolean>,
+              swatches: List<Argb>)                       // swatches: saved colors (Milestone 2)
 
 sealed Layer                                  // common: id, name, frame, visible, locked, opacity,
  ├─ "shape"  Layer.Shape(shape, fill?, stroke?, shadows[], booleanOps[], surface?)   //  blendMode,
  ├─ "text"   Layer.Text(content: List<TextSegment>, style: TextStyleSpec)            //  rules[],
  ├─ "image"  Layer.Image(assetId, fit, mask?: ShapeSpec, cornerRadii)                //  tapAction?
+ ├─ "progress" Layer.Progress(source: DataRef, min, max, style: ProgressStyle, shape, track?, fill)
  └─ "group"  Layer.Group(children[], layout: GroupLayout, mask?: ShapeSpec)
+
+sealed ProgressStyle
+ ├─ "bar"(direction: LeftToRight|RightToLeft|BottomToTop|TopToBottom)   // fills the inside of `shape`
+ └─ "ring"(thickness, startAngle, sweep, roundCaps)
 
 Frame(x, y, width, height, rotation)          // rotation: clockwise degrees around the center
 
@@ -73,6 +79,13 @@ sealed TapAction
 - **Rules** are evaluated by `RuleEngine.apply(layer, data)` just before each layer is drawn.
   The stored layer never changes, so the editor still shows and edits the base style.
 - **"Fit Inside Shape"** is `Layer.Group.mask` (clips all children) or `Layer.Image.mask`.
+  The editor wraps any other layer in a masked group.
+- **Assets** (`Asset`, `FontRef.Asset`, `Layer.Image.assetId`) point at files stored as
+  `<assetId>.<ext>` in app storage. `FileRenderAssets` loads them for both the editor and the widget.
+- **Combining shapes** turns the other shape into a `BooleanOp` whose frame is in the
+  target's local space (`ShapeOps.combine`).
+- Fields added in Milestone 2 are optional, so Milestone 1 files load unchanged; the schema
+  version stays 1.
 - **Surface presets** write ordinary fill, stroke and shadow values (`SurfacePresets.apply`),
   so the renderer needs no special cases. `surface` is kept only so the picker can show
   which preset is selected.

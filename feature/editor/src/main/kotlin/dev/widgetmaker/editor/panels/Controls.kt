@@ -130,30 +130,6 @@ fun ThumbnailTile(label: String, selected: Boolean, onClick: () -> Unit, size: D
     }
 }
 
-val Palette = listOf(
-    0xFFFFFFFF, 0xFF111111, 0xFF6C5CE7, 0xFF4F8CFF, 0xFF00CEC9, 0xFF00B894, 0xFFFDCB6E,
-    0xFFFF9F2E, 0xFFFF7675, 0xFFFF5C93, 0xFFE6E9EF, 0xFF2D3436, 0x66FFFFFF, 0x33000000,
-).map { Color(it) }
-
-@Composable
-fun SwatchRow(selected: Color?, onPick: (Color) -> Unit, colors: List<Color> = Palette) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(colors) { c ->
-            val isSel = selected != null && c.value == selected.value
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).background(CheckerBrush).background(c)
-                    .border(if (isSel) 2.5.dp else 1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
-                    .clickable { onPick(c) },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isSel) Icon(Icons.Rounded.Check, null, tint = if (c.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-private val CheckerBrush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF9A9A9A), Color(0xFFDADADA)))
-
 /** The 9-dot alignment grid. */
 @Composable
 fun NineDotGrid(selected: Alignment9?, onPick: (Alignment9) -> Unit, size: Dp = 96.dp) {

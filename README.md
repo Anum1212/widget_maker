@@ -5,7 +5,7 @@ Everything runs on the device.
 
 - [Architecture](docs/ARCHITECTURE.md): module layout, and how one renderer serves both the editor and the widget
 - [Schema](docs/SCHEMA.md): the `kotlinx.serialization` JSON format for widget projects
-- [Roadmap](docs/ROADMAP.md): milestones (Milestone 1 is done)
+- [Roadmap](docs/ROADMAP.md): milestones (Milestones 1 and 2 are done)
 
 ## Build
 
@@ -26,3 +26,14 @@ Requires JDK 17+ and the Android SDK (compileSdk 35).
 - **Double-tap** text to edit it, and use **Insert Data** to add live chips such as Time or Battery %.
 - The **Layers** button opens the drawer: reorder with the handle, hide or lock layers.
 - The **background** button dims or blurs the wallpaper, or previews on a photo you pick.
+
+Added in Milestone 2:
+
+- **Add → Photo, Battery bar, Battery ring** add image and progress layers.
+- **Drag the diamond** on a ring or notch to move its cut-out. Use **Shape → More options →
+  Combine** to merge, cut out, overlap or exclude another shape.
+- **Fit Inside Shape** trims any layer to a shape: the Size tab for shapes, text and progress
+  layers, and the Shape tab for photos.
+- In any color row, **pick with the eyedropper** or tap **+** for the full picker, where you
+  can save swatches. Gradients support many stops: tap the bar to add one, drag to move it.
+- **Font → Import** adds a `.ttf`/`.otf` font.

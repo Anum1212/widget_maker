@@ -1,6 +1,10 @@
 package dev.widgetmaker.editor.panels
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -22,6 +29,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.unit.dp
 import dev.widgetmaker.editor.EditorViewModel
 import dev.widgetmaker.editor.LayerThumbnail
+import dev.widgetmaker.editor.ThumbBackdrop
+import dev.widgetmaker.model.AssetKind
 import dev.widgetmaker.editor.text.ChipTextField
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.FontRef
@@ -48,19 +57,29 @@ fun TextPanel(layer: Layer.Text, tab: TextTab, project: WidgetProject, vm: Edito
             ChipTextField(layer.content, { segs -> vm.editSelected("content") { (it as Layer.Text).copy(content = segs) } }, focusRequest)
         }
         TextTab.Font -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val importFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importFont) }
             Text("Font", style = MaterialTheme.typography.labelLarge)
-            // Live font browser: each tile renders your actual widget text in that font.
+            // Live font browser: each tile renders your actual widget text in that font, imported fonts first.
+            val choices: List<Pair<String, FontRef>> =
+                project.assets.filter { it.kind == AssetKind.Font }.map { it.displayName to FontRef.Asset(it.id) } +
+                    DefaultRenderAssets.BUILT_IN_FAMILIES.map { (FamilyNames[it] ?: it) to FontRef.BuiltIn(it) }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(DefaultRenderAssets.BUILT_IN_FAMILIES) { fam ->
-                    val ref = FontRef.BuiltIn(fam)
-                    ThumbnailTile(FamilyNames[fam] ?: fam, st.font == ref, { style(null) { it.copy(font = ref) } }, size = 76.dp) {
-                        LayerThumbnail(
-                            layer.copy(
-                                id = "f-$fam", frame = Frame(0f, 0f, 160f, 64f), rules = emptyList(),
-                                style = st.copy(font = ref, size = 30f, autoFit = true, maxLines = 1, curve = 0f, fill = dev.widgetmaker.model.Fill.Solid(Argb.hex(0xFFF1F1F5)), shadows = emptyList(), stroke = null),
-                            ),
-                            Modifier.fillMaxSize(), padding = 0.08f,
-                        )
+                item {
+                    ThumbnailTile("Import", false, { importFont.launch(arrayOf("font/ttf", "font/otf", "font/sfnt", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream")) }, size = 76.dp) {
+                        Icon(Icons.Rounded.Add, "Import a .ttf or .otf font", tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                items(choices) { (name, ref) ->
+                    ThumbnailTile(name, st.font == ref, { style(null) { it.copy(font = ref) } }, size = 76.dp) {
+                        Box(Modifier.fillMaxSize().background(ThumbBackdrop)) {
+                            LayerThumbnail(
+                                layer.copy(
+                                    id = "f-$name", frame = Frame(0f, 0f, 160f, 64f), rules = emptyList(),
+                                    style = st.copy(font = ref, size = 30f, autoFit = true, maxLines = 1, curve = 0f, fill = dev.widgetmaker.model.Fill.Solid(Argb.hex(0xFFF1F1F5)), shadows = emptyList(), stroke = null),
+                                ),
+                                Modifier.fillMaxSize(), padding = 0.08f,
+                            )
+                        }
                     }
                 }
             }

@@ -13,7 +13,9 @@ import dev.widgetmaker.app.R
 import dev.widgetmaker.app.data.ProjectRepository
 import dev.widgetmaker.app.providers.DeviceData
 import dev.widgetmaker.model.Templates
+import dev.widgetmaker.app.data.AssetRepository
 import dev.widgetmaker.render.BitmapRenderer
+import dev.widgetmaker.render.FileRenderAssets
 import dev.widgetmaker.render.WidgetRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +56,7 @@ class StudioWidgetProvider : AppWidgetProvider() {
             val mgr = AppWidgetManager.getInstance(context)
             val project = ProjectRepository.loadBlocking(context) ?: Templates.starter()
             val data = DeviceData(context).snapshot(project.state)
-            val renderer = WidgetRenderer() // one per thread; it reuses Paint objects
+            val renderer = WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(context))) // one per thread; it reuses Paint objects
             val density = context.resources.displayMetrics.density
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java),

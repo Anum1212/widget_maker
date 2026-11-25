@@ -106,6 +106,7 @@ object RuleEngine {
         is Effect.SetFill -> when (layer) {
             is Layer.Shape -> layer.copy(fill = e.fill)
             is Layer.Text -> layer.copy(style = layer.style.copy(fill = e.fill))
+            is Layer.Progress -> layer.copy(fill = e.fill)
             else -> layer
         }
         is Effect.SetStrokeColor -> when (layer) {

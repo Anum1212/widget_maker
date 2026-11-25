@@ -73,6 +73,38 @@ sealed interface Layer {
         override val tapAction: TapAction? = null,
     ) : Layer
 
+    /**
+     * A bar or ring that fills according to a live value (battery %, by default).
+     * A bar fills the inside of [shape], so it can be clipped to any shape.
+     */
+    @Serializable @SerialName("progress")
+    data class Progress(
+        override val id: String,
+        override val name: String = "Progress",
+        override val frame: Frame,
+        val source: DataRef = DataRef.Battery(),
+        val min: Float = 0f,
+        val max: Float = 100f,
+        val style: ProgressStyle = ProgressStyle.Bar(),
+        /** Outline the bar fills. Ignored for rings. */
+        val shape: ShapeSpec = ShapeSpec.Pill,
+        val track: Fill? = Fill.Solid(Argb.hex(0x33FFFFFF)),
+        val fill: Fill = Fill.Solid(Argb.hex(0xFF55EFC4)),
+        override val visible: Boolean = true,
+        override val locked: Boolean = false,
+        override val opacity: Float = 1f,
+        override val blendMode: BlendMode = BlendMode.Normal,
+        override val rules: List<VisualRule> = emptyList(),
+        override val tapAction: TapAction? = null,
+    ) : Layer {
+        /** 0..1 from the live value. Non-numeric values count as empty. */
+        fun fraction(data: DataSnapshot): Float {
+            val v = data.resolve(source).number?.toFloat() ?: return 0f
+            if (max <= min) return 0f
+            return ((v - min) / (max - min)).coerceIn(0f, 1f)
+        }
+    }
+
     @Serializable @SerialName("group")
     data class Group(
         override val id: String,
@@ -124,6 +156,7 @@ fun Layer.withBase(
     is Layer.Shape -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
     is Layer.Text -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
     is Layer.Image -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
+    is Layer.Progress -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
     is Layer.Group -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
 }
 
@@ -159,4 +192,23 @@ fun Layer.resizedTo(to: Frame): Layer {
             else copy(frame = to)
         else -> withBase(frame = to)
     }
+}
+
+@Serializable
+enum class FillDirection { LeftToRight, RightToLeft, BottomToTop, TopToBottom }
+
+@Serializable
+sealed interface ProgressStyle {
+    /** Fills the layer's shape from one side. */
+    @Serializable @SerialName("bar")
+    data class Bar(val direction: FillDirection = FillDirection.LeftToRight) : ProgressStyle
+
+    /** An arc track around the frame's center. [sweep] = 360 is a full ring. */
+    @Serializable @SerialName("ring")
+    data class Ring(
+        val thickness: Float = 10f,
+        val startAngle: Float = -90f,
+        val sweep: Float = 360f,
+        val roundCaps: Boolean = true,
+    ) : ProgressStyle
 }

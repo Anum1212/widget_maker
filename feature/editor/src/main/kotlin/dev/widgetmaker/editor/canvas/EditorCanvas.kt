@@ -123,6 +123,27 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
                     val downCanvas = v.toCanvas(down.position)
                     val sel = s.selectedId?.let { LayerTree.place(s.project.layers, it) }?.takeIf { !it.layer.locked }
 
+                    // 0) Cut-out handles: drag the hole of a ring or notch directly.
+                    val cutIndex = (sel?.layer as? Layer.Shape)?.let { shape ->
+                        cutoutCenters(sel, shape, v).withIndex()
+                            .filter { (it.value - down.position).getDistance() < handleRadius * 0.8f }
+                            .minByOrNull { (it.value - down.position).getDistance() }?.index
+                    }
+                    if (cutIndex != null) {
+                        down.consume()
+                        vm.beginCutoutDrag(cutIndex)
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            val d = ch.position - down.position
+                            vm.dragCutout(Vec2(d.x / currentVp.ppu, d.y / currentVp.ppu))
+                            ch.consume()
+                        }
+                        vm.endGesture()
+                        return@awaitEachGesture
+                    }
+
                     // 1) Handles on the current selection.
                     var handleMode = Interaction.None
                     var corner: Corner? = null
@@ -261,6 +282,7 @@ private fun DrawScope.drawSelection(sel: Placed, vp: Viewport, interaction: Inte
         style = Stroke(1.5.dp.toPx(), pathEffect = if (locked) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) else null),
     )
     if (locked) return
+    (sel.layer as? Layer.Shape)?.takeIf { it.booleanOps.isNotEmpty() && interaction != Interaction.Move }?.let { drawCutoutHandles(sel, it, vp) }
     if (interaction != Interaction.Move && interaction != Interaction.Pinch) {
         drawLine(StudioColors.Selection, h.topCenter, h.rotate, strokeWidth = 1.5.dp.toPx())
         drawCircle(Color.White, 8.dp.toPx(), h.rotate)
@@ -277,6 +299,7 @@ private fun DrawScope.drawSelection(sel: Placed, vp: Viewport, interaction: Inte
         Interaction.Rotate -> "${f.rotation.roundToInt()}°"
         Interaction.Resize, Interaction.Pinch -> "${f.width.roundToInt()} × ${f.height.roundToInt()}"
         Interaction.Move -> "${f.x.roundToInt()}, ${f.y.roundToInt()}"
+        Interaction.MoveCutout -> "Moving cut-out"
         Interaction.None -> null
     } ?: return
     val layout = measurer.measure(label, TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
@@ -289,4 +312,24 @@ private fun DrawScope.drawSelection(sel: Placed, vp: Viewport, interaction: Inte
         cornerRadius = CornerRadius(20.dp.toPx()),
     )
     drawText(layout, topLeft = tl + Offset(8.dp.toPx(), 3.dp.toPx()))
+}
+
+/** Screen positions of the centers of a shape's boolean-op frames. */
+private fun cutoutCenters(sel: Placed, shape: Layer.Shape, vp: Viewport): List<Offset> =
+    shape.booleanOps.map { op -> vp.toScreen(sel.world.map(op.frame.center)) }
+
+private fun DrawScope.drawCutoutHandles(sel: Placed, shape: Layer.Shape, vp: Viewport) {
+    val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+    shape.booleanOps.forEach { op ->
+        val m = sel.world * op.frame.toParent()
+        val pts = listOf(Vec2(0f, 0f), Vec2(op.frame.width, 0f), Vec2(op.frame.width, op.frame.height), Vec2(0f, op.frame.height)).map { vp.toScreen(m.map(it)) }
+        val outline = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) }; close() }
+        drawPath(outline, StudioColors.GuideSpacing, style = Stroke(1.dp.toPx(), pathEffect = dash))
+        val c = vp.toScreen(sel.world.map(op.frame.center))
+        val r = 7.dp.toPx()
+        // A diamond handle sets it apart from the round corner handles.
+        val diamond = Path().apply { moveTo(c.x, c.y - r); lineTo(c.x + r, c.y); lineTo(c.x, c.y + r); lineTo(c.x - r, c.y); close() }
+        drawPath(diamond, Color.White)
+        drawPath(diamond, StudioColors.GuideSpacing, style = Stroke(1.5.dp.toPx()))
+    }
 }

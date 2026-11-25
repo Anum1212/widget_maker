@@ -1,5 +1,6 @@
 package dev.widgetmaker.editor
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.widgetmaker.model.Alignment9
@@ -7,6 +8,10 @@ import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.CornerRadii
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.Fill
+import dev.widgetmaker.model.FontRef
+import dev.widgetmaker.model.PathOp
+import dev.widgetmaker.model.ProgressStyle
+import dev.widgetmaker.model.ShapeOps
 import dev.widgetmaker.model.GroupLayout
 import dev.widgetmaker.model.Layer
 import dev.widgetmaker.model.SampleData
@@ -50,7 +55,7 @@ interface ProjectStore {
 
 enum class WallpaperMode { Clear, Dim, Blur }
 
-enum class Interaction { None, Move, Resize, Rotate, Pinch }
+enum class Interaction { None, Move, Resize, Rotate, Pinch, MoveCutout }
 
 data class EditorState(
     val project: WidgetProject,
@@ -64,6 +69,12 @@ data class EditorState(
     val wallpaperMode: WallpaperMode = WallpaperMode.Dim,
     /** Bumped to ask the panel to open the text editor (double-tap on text). */
     val editTextRequest: Int = 0,
+    /** While true, the next tap on the canvas picks a color instead of selecting a layer. */
+    val eyedropper: Boolean = false,
+    /** Open bottom-panel tab per layer kind. It lives here so it survives the panel hiding during drags. */
+    val panelTabs: Map<String, Int> = emptyMap(),
+    /** A short message for a snackbar (import failures and similar). */
+    val message: String? = null,
 ) {
     val selected: Layer? get() = selectedId?.let { LayerTree.find(project.layers, it) }
 }
@@ -71,6 +82,7 @@ data class EditorState(
 @OptIn(FlowPreview::class)
 class EditorViewModel(
     private val store: ProjectStore? = null,
+    private val assets: AssetImporter? = null,
     liveData: kotlinx.coroutines.flow.Flow<DataSnapshot>? = null,
     initialData: DataSnapshot = SampleData,
 ) : ViewModel() {
@@ -150,7 +162,8 @@ class EditorViewModel(
     // ---- Selection & chrome ---------------------------------------------------------------
 
     fun select(id: String?) = _state.update { it.copy(selectedId = id) }
-    fun requestTextEdit() = _state.update { it.copy(editTextRequest = it.editTextRequest + 1) }
+    fun requestTextEdit() = _state.update { it.copy(editTextRequest = it.editTextRequest + 1, panelTabs = it.panelTabs + ("Text" to 0)) }
+    fun setPanelTab(kind: String, index: Int) = _state.update { it.copy(panelTabs = it.panelTabs + (kind to index)) }
     fun setLayersOpen(open: Boolean) = _state.update { it.copy(layersOpen = open) }
     fun setWallpaperMode(mode: WallpaperMode) = _state.update { it.copy(wallpaperMode = mode) }
 
@@ -266,11 +279,11 @@ class EditorViewModel(
 
     // ---- Layer operations -----------------------------------------------------------------
 
-    private fun insertCentered(layer: Layer) {
+    private fun insertCentered(layer: Layer, alsoChange: (WidgetProject) -> WidgetProject = { it }) {
         val p = _state.value.project
         val f = layer.frame
         val centered = layer.withBase(frame = f.copy(x = (p.width - f.width) / 2f, y = (p.height - f.height) / 2f))
-        editProject { it.copy(layers = it.layers + centered) }
+        editProject { alsoChange(it).copy(layers = it.layers + centered) }
         select(centered.id)
     }
 
@@ -321,19 +334,10 @@ class EditorViewModel(
         is Layer.Shape -> l.copy(id = newId())
         is Layer.Text -> l.copy(id = newId())
         is Layer.Image -> l.copy(id = newId())
+        is Layer.Progress -> l.copy(id = newId())
         is Layer.Group -> l.copy(id = newId(), children = l.children.map(::deepCopy))
     }
 
-    /** Wraps the selection in a Freeform Group that has the same bounds. */
-    fun groupSelected() {
-        val s = _state.value
-        val layer = s.selected ?: return
-        val b = layer.frame.bounds()
-        val child = layer.withBase(frame = layer.frame.translated(-b.left, -b.top))
-        val group = Layer.Group(id = newId(), name = "Group", frame = Frame(b.left, b.top, b.width, b.height), children = listOf(child))
-        editProject { p -> p.copy(layers = LayerTree.update(p.layers, layer.id) { group }) }
-        select(group.id)
-    }
 
     fun toggleVisible(id: String) = editLayer(id) { it.withBase(visible = !it.visible) }
     fun toggleLocked(id: String) = editLayer(id) { it.withBase(locked = !it.locked) }
@@ -349,5 +353,143 @@ class EditorViewModel(
 
     fun setUniformCorners(r: Float) = editSelected("corners") { l ->
         if (l is Layer.Shape && l.shape is ShapeSpec.Rectangle) l.copy(shape = ShapeSpec.Rectangle(CornerRadii.all(r))) else l
+    }
+
+    /** Wraps the selection in a Freeform Group that has the same bounds, optionally clipped to [mask]. */
+    fun groupSelected() = wrapSelected(mask = null, name = "Group")
+
+    private fun wrapSelected(mask: ShapeSpec?, name: String) {
+        val s = _state.value
+        val layer = s.selected ?: return
+        val b = layer.frame.bounds()
+        val child = layer.withBase(frame = layer.frame.translated(-b.left, -b.top))
+        val group = Layer.Group(id = newId(), name = name, frame = Frame(b.left, b.top, b.width, b.height), children = listOf(child), mask = mask)
+        editProject { p -> p.copy(layers = LayerTree.update(p.layers, layer.id) { group }) }
+        select(group.id)
+    }
+
+    /**
+     * "Fit Inside Shape" for any layer. Images get the mask directly. Other layers are wrapped in a
+     * masked group so a gradient, text or progress bar can be trimmed to any shape.
+     */
+    fun fitInsideShape(mask: ShapeSpec) {
+        val layer = _state.value.selected ?: return
+        when (layer) {
+            is Layer.Image -> editSelected { (it as Layer.Image).copy(mask = mask) }
+            is Layer.Group -> editSelected { (it as Layer.Group).copy(mask = mask) }
+            else -> wrapSelected(mask, "${layer.name} (fitted)")
+        }
+    }
+
+    // ---- Images & fonts -----------------------------------------------------------------
+
+    private fun toast(msg: String) = _state.update { it.copy(message = msg) }
+    fun consumeMessage() = _state.update { it.copy(message = null) }
+
+    fun importImage(uri: Uri) {
+        viewModelScope.launch {
+            val img = assets?.importImage(uri) ?: return@launch toast("Couldn't open that image")
+            val aspect = img.height.toFloat() / img.width.coerceAtLeast(1)
+            var w = 140f
+            var h = w * aspect
+            if (h > 130f) { h = 130f; w = h / aspect }
+            val layer = Layer.Image(
+                id = newId(), name = img.asset.displayName.substringBeforeLast('.').take(24).takeUnless { n -> n.isBlank() || n.all { it.isDigit() || it == '_' || it == '-' } } ?: "Photo",
+                frame = Frame(0f, 0f, w, h), assetId = img.asset.id, cornerRadii = CornerRadii.all(16f),
+            )
+            insertCentered(layer) { it.copy(assets = it.assets + img.asset) }
+        }
+    }
+
+    fun replaceSelectedImage(uri: Uri) {
+        val id = _state.value.selectedId ?: return
+        viewModelScope.launch {
+            val img = assets?.importImage(uri) ?: return@launch toast("Couldn't open that image")
+            editProject { p ->
+                p.copy(assets = p.assets + img.asset, layers = LayerTree.update(p.layers, id) { (it as? Layer.Image)?.copy(assetId = img.asset.id) ?: it })
+            }
+        }
+    }
+
+    /** Imports a .ttf/.otf and applies it to the selected text layer, if there is one. */
+    fun importFont(uri: Uri) {
+        val id = _state.value.selectedId
+        viewModelScope.launch {
+            val asset = assets?.importFont(uri) ?: return@launch toast("That file isn't a font Widget Studio can read (.ttf or .otf)")
+            editProject { p ->
+                val layers = if (id == null) p.layers else LayerTree.update(p.layers, id) { l ->
+                    (l as? Layer.Text)?.copy(style = l.style.copy(font = FontRef.Asset(asset.id))) ?: l
+                }
+                p.copy(assets = p.assets + asset, layers = layers)
+            }
+        }
+    }
+
+    // ---- Progress -------------------------------------------------------------------------
+
+    fun addProgress(ring: Boolean) {
+        insertCentered(
+            if (ring) Layer.Progress(id = newId(), name = "Battery ring", frame = Frame(0f, 0f, 80f, 80f), style = ProgressStyle.Ring())
+            else Layer.Progress(id = newId(), name = "Battery bar", frame = Frame(0f, 0f, 160f, 20f)),
+        )
+    }
+
+    // ---- Combine shapes (boolean ops) -------------------------------------------------------
+
+    /** Sibling shapes that can be combined into the selected shape. */
+    fun combinableWithSelected(): List<Layer.Shape> {
+        val s = _state.value
+        val sel = s.selected as? Layer.Shape ?: return emptyList()
+        return (LayerTree.siblingsOf(s.project.layers, sel.id) ?: emptyList()).filterIsInstance<Layer.Shape>().filter { it.id != sel.id }
+    }
+
+    fun combineSelectedWith(otherId: String, op: PathOp) {
+        val s = _state.value
+        val target = s.selected as? Layer.Shape ?: return
+        val other = combinableWithSelected().firstOrNull { it.id == otherId } ?: return
+        editProject { p ->
+            val merged = ShapeOps.combine(target, other, op)
+            p.copy(layers = LayerTree.update(LayerTree.remove(p.layers, otherId), target.id) { merged })
+        }
+    }
+
+    fun removeBooleanOp(index: Int) = editSelected { l ->
+        if (l is Layer.Shape) l.copy(booleanOps = l.booleanOps.filterIndexed { i, _ -> i != index }) else l
+    }
+
+    private var cutoutIndex = -1
+
+    fun beginCutoutDrag(index: Int) {
+        cutoutIndex = index
+        beginGesture(Interaction.MoveCutout)
+    }
+
+    /** Moves boolean op [cutoutIndex] by [total] canvas units since the drag began. */
+    fun dragCutout(total: Vec2) {
+        val start = gestureStart ?: return
+        val shape = start.layer as? Layer.Shape ?: return
+        val op = shape.booleanOps.getOrNull(cutoutIndex) ?: return
+        val local = start.world.inverse().mapVector(total)
+        val moved = shape.copy(booleanOps = shape.booleanOps.toMutableList().also { it[cutoutIndex] = op.copy(frame = op.frame.translated(local.x, local.y)) })
+        _state.update { s -> s.copy(project = s.project.copy(layers = LayerTree.update(s.project.layers, shape.id) { moved })) }
+    }
+
+    // ---- Colors -------------------------------------------------------------------------
+
+    fun saveSwatch(c: Argb) = editProject { p -> if (c in p.swatches) p else p.copy(swatches = (listOf(c) + p.swatches).take(18)) }
+    fun removeSwatch(c: Argb) = editProject { p -> p.copy(swatches = p.swatches - c) }
+
+    private var eyedropperCallback: ((Argb) -> Unit)? = null
+
+    /** The next tap on the canvas samples the on-screen color (wallpaper or widget) and passes it to [onPick]. */
+    fun startEyedropper(onPick: (Argb) -> Unit) {
+        eyedropperCallback = onPick
+        _state.update { it.copy(eyedropper = true, selectedId = it.selectedId) }
+    }
+
+    fun finishEyedropper(color: Argb?) {
+        if (color != null) eyedropperCallback?.invoke(color)
+        eyedropperCallback = null
+        _state.update { it.copy(eyedropper = false) }
     }
 }
