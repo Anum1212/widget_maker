@@ -8,7 +8,7 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
-import dev.widgetmaker.app.data.ProjectRepository
+import dev.widgetmaker.app.data.ProjectLibraryImpl
 import dev.widgetmaker.model.MediaCommand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +32,7 @@ class StudioWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         ids.forEach { WidgetSettings.clear(context, it); WidgetUpdater.forget(it) }
+        async { ids.forEach { ProjectLibraryImpl.get(context).unbind(it) } }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -39,10 +40,23 @@ class StudioWidgetProvider : AppWidgetProvider() {
             ACTION_TOGGLE -> {
                 val key = intent.getStringExtra(EXTRA_KEY) ?: return
                 async {
-                    val repo = ProjectRepository(context)
-                    val p = repo.load() ?: return@async
+                    val library = ProjectLibraryImpl.get(context)
+                    val projectId = intent.getStringExtra(EXTRA_PROJECT) ?: return@async
+                    val store = library.storeFor(projectId)
+                    val p = store.load() ?: return@async
                     // save() refreshes every widget; the editor picks up the change when it next loads.
-                    repo.save(p.copy(state = p.state + (key to !(p.state[key] ?: false))))
+                    store.save(p.copy(state = p.state + (key to !(p.state[key] ?: false))))
+                }
+            }
+            ACTION_PINNED -> {
+                // "Add to home screen" from the editor: show the design it was added from.
+                val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+                val projectId = intent.getStringExtra(EXTRA_PROJECT) ?: return
+                if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+                async {
+                    ProjectLibraryImpl.get(context).bind(id, projectId)
+                    WidgetUpdater.update(context, intArrayOf(id), force = true)
+                    RefreshScheduler.schedule(context)
                 }
             }
             ACTION_MEDIA -> {
@@ -80,6 +94,8 @@ class StudioWidgetProvider : AppWidgetProvider() {
         const val ACTION_TOGGLE = "dev.widgetmaker.studio.TOGGLE"
         const val ACTION_MEDIA = "dev.widgetmaker.studio.MEDIA"
         const val EXTRA_KEY = "key"
+        const val EXTRA_PROJECT = "project"
+        const val ACTION_PINNED = "dev.widgetmaker.studio.PINNED"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         /** Called after every save: redraw now (forced, since the design changed) and re-plan the next tick. */

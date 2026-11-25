@@ -12,7 +12,7 @@ import android.widget.RemoteViews
 import dev.widgetmaker.app.MainActivity
 import dev.widgetmaker.app.R
 import dev.widgetmaker.app.data.AssetRepository
-import dev.widgetmaker.app.data.ProjectRepository
+import dev.widgetmaker.app.data.ProjectLibraryImpl
 import dev.widgetmaker.app.providers.DeviceData
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.DataUsage
@@ -70,11 +70,14 @@ object WidgetUpdater {
     suspend fun update(context: Context, ids: IntArray, force: Boolean) = mutex.withLock {
         val app = context.applicationContext
         val mgr = AppWidgetManager.getInstance(app)
-        val project = ProjectRepository.loadBlocking(app) ?: Templates.starter()
-        val data = DeviceData.get(app).snapshot(project.state)
-        val values = DataUsage.signature(project, data)
+        val library = ProjectLibraryImpl.get(app)
         val renderer = WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(app))) // reuses Paints; one per pass
+        // Each placed widget shows its own design. Designs shared by several widgets are read once.
+        val loaded = mutableMapOf<String, Pair<WidgetProject, DataSnapshot>>()
         for (id in ids) {
+            val bound = library.projectForWidget(id) ?: Templates.blank()
+            val (project, data) = loaded.getOrPut(bound.id) { bound to DeviceData.get(app).snapshot(bound.state) }
+            val values = DataUsage.signature(project, data)
             val opts = mgr.getAppWidgetOptions(id)
             val sizes = sizesDp(opts, project)
             val mode = WidgetSettings.scaleMode(app, id)
@@ -123,10 +126,10 @@ object WidgetUpdater {
             val r = BitmapRenderer.render(project, w, h, data, renderer, mode, maxPixels = budget)
             return RemoteViews(context.packageName, R.layout.widget_root).apply {
                 setImageViewBitmap(R.id.widget_image, r.bitmap)
-                setOnClickPendingIntent(R.id.widget_root, openEditor(context))
+                setOnClickPendingIntent(R.id.widget_root, openEditor(context, id, project.id))
                 for (i in 0 until MAX_TAP_SLOTS) {
                     val t = targets.getOrNull(i)
-                    val pi = t?.let { pendingFor(context, id, i, it.action) }
+                    val pi = t?.let { pendingFor(context, id, i, it.action, project.id) }
                     if (t == null || pi == null) {
                         setViewVisibility(slotIds[i], android.view.View.GONE)
                         continue
@@ -150,22 +153,23 @@ object WidgetUpdater {
         }
     }
 
-    private fun openEditor(context: Context): PendingIntent = PendingIntent.getActivity(
-        context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    private fun openEditor(context: Context, widgetId: Int, projectId: String): PendingIntent = PendingIntent.getActivity(
+        context, widgetId * 100, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_PROJECT, projectId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun pendingFor(context: Context, widgetId: Int, slot: Int, action: TapAction): PendingIntent? {
+    private fun pendingFor(context: Context, widgetId: Int, slot: Int, action: TapAction, projectId: String): PendingIntent? {
         val request = widgetId * 100 + slot + 1
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         return when (action) {
             is TapAction.LaunchApp -> context.packageManager.getLaunchIntentForPackage(action.packageName)
                 ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 ?.let { PendingIntent.getActivity(context, request, it, flags) }
-            TapAction.OpenEditor -> openEditor(context)
+            TapAction.OpenEditor -> openEditor(context, widgetId, projectId)
             is TapAction.ToggleState -> PendingIntent.getBroadcast(
                 context, request,
-                Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_TOGGLE).putExtra(StudioWidgetProvider.EXTRA_KEY, action.key),
+                Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_TOGGLE).putExtra(StudioWidgetProvider.EXTRA_KEY, action.key).putExtra(StudioWidgetProvider.EXTRA_PROJECT, projectId),
                 flags,
             )
             is TapAction.Media -> PendingIntent.getBroadcast(

@@ -27,7 +27,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.BlurOn
@@ -94,7 +97,7 @@ import kotlinx.coroutines.launch
  * and the contextual panel covers the rest. The panel slides away while you drag.
  */
 @Composable
-fun EditorScreen(vm: EditorViewModel) {
+fun EditorScreen(vm: EditorViewModel, onBack: (() -> Unit)? = null) {
     val state by vm.state.collectAsStateWithLifecycle()
     val data by vm.data.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -121,11 +124,12 @@ fun EditorScreen(vm: EditorViewModel) {
         eyedropper = { cb -> vm.startEyedropper(cb) },
     )
 
-    BackHandler(state.layersOpen || state.selectedId != null || state.eyedropper) {
+    BackHandler(state.layersOpen || state.selectedId != null || state.eyedropper || onBack != null) {
         when {
             state.eyedropper -> vm.finishEyedropper(null)
             state.layersOpen -> vm.setLayersOpen(false)
-            else -> vm.select(null)
+            state.selectedId != null -> vm.select(null)
+            else -> onBack?.invoke()
         }
     }
 
@@ -145,7 +149,7 @@ fun EditorScreen(vm: EditorViewModel) {
 
             Column(Modifier.fillMaxSize()) {
                 TopBar(
-                    state = state, vm = vm,
+                    state = state, vm = vm, onBack = onBack,
                     onPickBackground = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     onResetBackground = { source.clearPicked(); wallpaper.reload() },
                 )
@@ -212,7 +216,7 @@ fun EditorScreen(vm: EditorViewModel) {
 }
 
 @Composable
-private fun TopBar(state: EditorState, vm: EditorViewModel, onPickBackground: () -> Unit, onResetBackground: () -> Unit) {
+private fun TopBar(state: EditorState, vm: EditorViewModel, onBack: (() -> Unit)?, onPickBackground: () -> Unit, onResetBackground: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var homeOpen by remember { mutableStateOf(false) }
     if (homeOpen) HomeScreenSheet(onDismiss = { homeOpen = false })
@@ -223,7 +227,13 @@ private fun TopBar(state: EditorState, vm: EditorViewModel, onPickBackground: ()
             .statusBarsPadding().padding(horizontal = 12.dp).height(56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(state.project.name, style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.weight(1f).padding(start = 4.dp), maxLines = 1)
+        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to your widgets", tint = Color.White) }
+        var renaming by remember { mutableStateOf(false) }
+        Text(
+            state.project.name, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1,
+            modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { renaming = true }.padding(horizontal = 4.dp, vertical = 6.dp),
+        )
+        if (renaming) dev.widgetmaker.editor.gallery.RenameDialog(state.project.name, onDismiss = { renaming = false }) { n -> renaming = false; vm.editProject { it.copy(name = n.trim()) } }
         IconButton(onClick = vm::undo, enabled = state.canUndo, colors = glass) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
         Spacer(Modifier.size(4.dp))
         IconButton(onClick = vm::redo, enabled = state.canRedo, colors = glass) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }

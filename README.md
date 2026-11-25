@@ -5,7 +5,7 @@ Everything runs on the device.
 
 - [Architecture](docs/ARCHITECTURE.md): module layout, and how one renderer serves both the editor and the widget
 - [Schema](docs/SCHEMA.md): the `kotlinx.serialization` JSON format for widget projects
-- [Roadmap](docs/ROADMAP.md): milestones (Milestones 1–4 are done)
+- [Roadmap](docs/ROADMAP.md): milestones (Milestones 1–5 are done)
 
 ## Build
 
@@ -55,3 +55,11 @@ Added in Milestone 4:
   previous song, switch on/off, or open Widget Studio.
 - Clocks tick every minute while the screen is on and never wake the phone. Allow "Alarms &
   reminders" from the Home screen sheet to make them exact.
+
+Added in Milestone 5:
+
+- The app opens on **your widgets**. Tap **New widget** to start from one of 8 templates, or
+  use **⋮** on a card to rename, duplicate, export as `.zip` or delete.
+- The **import** button (top right) opens a `.zip` bundle as a new design, with its fonts and images.
+- Each home-screen widget can show a **different design**: pick it when placing the widget, or
+  use **Home screen… → Add to home screen** from the design itself.

@@ -11,7 +11,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import dev.widgetmaker.app.data.ProjectRepository
+import dev.widgetmaker.app.data.ProjectLibraryImpl
 import dev.widgetmaker.model.DataUsage
 import dev.widgetmaker.model.RefreshNeed
 import kotlinx.coroutines.CoroutineScope
@@ -52,9 +52,10 @@ object RefreshScheduler {
                 WORK_NAME, ExistingPeriodicWorkPolicy.KEEP,
                 PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES).build(),
             )
-            val project = ProjectRepository.loadBlocking(app) ?: return@launch
+            // The fastest need among the designs on the home screen (enum order: Minute is fastest).
+            val need = ProjectLibraryImpl.get(app).placedProjects().map(DataUsage::need).minOrNull() ?: return@launch
             val now = LocalDateTime.now()
-            val next = when (DataUsage.need(project)) {
+            val next = when (need) {
                 RefreshNeed.Minute -> now.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)
                 RefreshNeed.Hour -> now.truncatedTo(ChronoUnit.HOURS).plusHours(1)
                 RefreshNeed.Day -> now.toLocalDate().plusDays(1).atStartOfDay()

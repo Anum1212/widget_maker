@@ -120,13 +120,35 @@ widget matching the editor, tap → app launch, tap on empty space → editor, t
 state saved, and the minute tick updating the clock. **Not verified:** the Android 8–11
 portrait and landscape variants, and media-key taps with a real player.
 
-## Milestone 5: Projects, persistence and sharing
+## ✅ Milestone 5: Projects, persistence and sharing
 
-- Room index of many projects, with the JSON body in DataStore or files, and a project
-  picker in the widget configure screen so each placed widget can show a different design. Duplicate, rename
-  and delete.
-- `.zip` export and import (`project.json` plus `fonts/` and `images/`), with schema migration.
-- A gallery of starter templates.
+- **Many designs.** Each design is `projects/<id>/project.json`, indexed in Room (`projects`
+  table). The JSON keeps the schema free to change without database migrations. Imported fonts
+  and images share one pool (`projects/assets/<assetId>.<ext>`). Files no design uses are
+  deleted on start, once they are over an hour old.
+- **Upgrade from Milestones 1–4:** the old single `current.json` moves into the library on
+  first start and becomes the default design, so widgets already placed keep showing it.
+- **Gallery** (the app's new home screen):
+  - live thumbnails drawn by the shared renderer, with live data and each design's saved switches,
+  - an "On home screen" badge,
+  - Rename, Duplicate, Export as .zip, and Delete (with confirmation).
+  The editor has a back arrow, and you tap its title to rename.
+- **New widget → 8 starter templates** with live previews: Clock & battery, Minimal 12-hour,
+  Now playing (with media tap buttons), Weather, Up next (calendar), Battery bar, Day ring
+  (fills through the day), and Blank. Name clashes get a number ("My first widget 2").
+- **`.zip` bundles** (`project.json` + `fonts/` + `images/`):
+  - Export keeps only the assets the design uses.
+  - Import validates every entry (allow-list, no path tricks), caps sizes against zip bombs,
+    gives assets fresh ids so they can't overwrite existing files, checks fonts and images
+    before keeping them, migrates old schema versions, and shows plain-English errors.
+- **A different design for each widget:** the configure screen picks the design (with
+  previews) as well as Fit or Fill. "Add to home screen" in the editor binds the new widget to
+  that design, through a callback from the launcher. Unbound widgets show the default design.
+  Toggle taps and "open editor" taps go to the right design, and refresh planning uses the
+  fastest need among all placed designs.
+
+**Verified on the emulator:** migration, gallery, templates, export to Downloads, import back
+(photo included), and two widgets showing different designs.
 
 ## Milestone 6: Polish
 

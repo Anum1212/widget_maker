@@ -169,3 +169,10 @@ val DataRef.ruleLabel: String
         is DataRef.Time -> "Hour of day"
         else -> label
     }
+
+/** Live data plus [project]'s saved on/off switches, as the home-screen widget sees it. */
+fun DataSnapshot.withSwitches(project: WidgetProject): DataSnapshot {
+    if (project.state.isEmpty()) return this
+    val switches = project.state.map { (k, on) -> DataRef.WidgetState(k) as DataRef to DataValue(if (on) "On" else "Off", bool = on) }.toMap()
+    return PreviewSnapshot(this, switches)
+}

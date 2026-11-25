@@ -1,0 +1,276 @@
+package dev.widgetmaker.editor.gallery
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.widgetmaker.editor.LocalDataSnapshot
+import dev.widgetmaker.editor.LocalRenderer
+import dev.widgetmaker.editor.ProjectLibrary
+import dev.widgetmaker.editor.ProjectSummary
+import dev.widgetmaker.model.Template
+import dev.widgetmaker.model.Templates
+import dev.widgetmaker.model.WidgetProject
+import dev.widgetmaker.model.withSwitches
+import kotlinx.coroutines.launch
+import kotlin.math.min
+
+private val Backdrop = Brush.linearGradient(listOf(Color(0xFF2B1E5C), Color(0xFF0F4C5C), Color(0xFF1B1B2F)))
+
+/** The home of the app: every saved design, plus "New widget" and import. */
+@Composable
+fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit) {
+    val projects by library.projects.collectAsState(initial = null)
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var templatesOpen by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf<ProjectSummary?>(null) }
+
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            library.importFrom(uri)
+                .onSuccess { onOpen(it) }
+                .onFailure { snackbar.showSnackbar(it.message ?: "Couldn't import that file.") }
+        }
+    }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val p = exporting
+        exporting = null
+        if (uri != null && p != null) scope.launch {
+            val ok = library.exportTo(p.id, uri)
+            snackbar.showSnackbar(if (ok) "Exported “${p.name}”" else "Couldn't export “${p.name}”")
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(160.dp),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.statusBarsPadding().navigationBarsPadding(),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Widget Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Your widgets", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream")) }) {
+                        Icon(Icons.Rounded.FileOpen, "Import a .zip bundle")
+                    }
+                }
+            }
+            item {
+                Surface(
+                    onClick = { templatesOpen = true },
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1.05f),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onPrimary)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text("New widget", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
+            }
+            items(projects.orEmpty(), key = { it.id }) { p ->
+                ProjectCard(
+                    p, library, onOpen = { onOpen(p.id) },
+                    onExport = { exporting = p; exporter.launch("${p.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "widget" }}.widget.zip") },
+                )
+            }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
+    }
+
+    if (templatesOpen) {
+        TemplateSheet(onDismiss = { templatesOpen = false }) { t ->
+            templatesOpen = false
+            scope.launch { onOpen(library.create(t.build())) }
+        }
+    }
+}
+
+@Composable
+private fun ProjectCard(p: ProjectSummary, library: ProjectLibrary, onOpen: () -> Unit, onExport: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    val project by produceState<WidgetProject?>(null, p.id, p.updatedAt) { value = library.load(p.id) }
+
+    Surface(onClick = onOpen, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column {
+            Box(Modifier.fillMaxWidth().aspectRatio(1.6f).background(Backdrop)) {
+                project?.let { DesignPreview(it, Modifier.fillMaxSize().padding(8.dp)) }
+                if (p.placed > 0) {
+                    Text(
+                        "On home screen", style = MaterialTheme.typography.labelMedium, color = Color.White,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Row(Modifier.padding(start = 12.dp, end = 0.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ago(p.updatedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More for ${p.name}") }
+                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
+                        DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menu = false; scope.launch { library.duplicate(p.id) } })
+                        DropdownMenuItem(text = { Text("Export as .zip") }, onClick = { menu = false; onExport() })
+                        DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; deleting = true })
+                    }
+                }
+            }
+        }
+    }
+
+    if (renaming) RenameDialog(p.name, onDismiss = { renaming = false }) { name -> renaming = false; scope.launch { library.rename(p.id, name) } }
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text("Delete “${p.name}”?") },
+            text = {
+                Text(
+                    if (p.placed > 0) "It's on your home screen. Those widgets will switch to another design. This can't be undone."
+                    else "This can't be undone. Export it first if you might want it back.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { deleting = false; scope.launch { library.delete(p.id) } }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Keep") } },
+        )
+    }
+}
+
+@Composable
+fun RenameDialog(current: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename widget") },
+        text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Name") }) },
+        confirmButton = { TextButton(onClick = { onRename(text) }, enabled = text.isNotBlank()) { Text("Rename") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** A whole design drawn by the real renderer, fitted and centered. */
+@Composable
+fun DesignPreview(project: WidgetProject, modifier: Modifier = Modifier) {
+    val renderer = LocalRenderer.current
+    val data = LocalDataSnapshot.current.withSwitches(project)
+    Canvas(modifier) {
+        val s = min(size.width / project.width, size.height / project.height)
+        drawIntoCanvas { c ->
+            val n = c.nativeCanvas
+            val save = n.save()
+            n.translate((size.width - project.width * s) / 2f, (size.height - project.height * s) / 2f)
+            renderer.draw(n, project, s, data)
+            n.restoreToCount(save)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TemplateSheet(onDismiss: () -> Unit, onPick: (Template) -> Unit) {
+    // Built once per opening, so the previews are stable.
+    val previews = remember { Templates.gallery.associateWith { it.build() } }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Text("Start from…", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.navigationBarsPadding(),
+        ) {
+            items(Templates.gallery, key = { it.key }) { t ->
+                Surface(onClick = { onPick(t) }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Column {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1.6f).background(Backdrop)) {
+                            DesignPreview(previews.getValue(t), Modifier.fillMaxSize().padding(10.dp))
+                        }
+                        Column(Modifier.padding(10.dp)) {
+                            Text(t.title, style = MaterialTheme.typography.labelLarge)
+                            Text("${t.gridColumns}×${t.gridRows} · ${t.description}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun ago(ms: Long): String {
+    val mins = (System.currentTimeMillis() - ms) / 60_000
+    return when {
+        mins < 1 -> "Edited just now"
+        mins < 60 -> "Edited $mins min ago"
+        mins < 24 * 60 -> "Edited ${mins / 60} h ago"
+        else -> "Edited ${mins / 1440} days ago"
+    }
+}
