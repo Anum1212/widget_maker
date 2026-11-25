@@ -1,0 +1,127 @@
+# Widget project schema (v1)
+
+Source of truth: `core/model/src/main/kotlin/dev/widgetmaker/model/`. Every type is a
+`@Serializable` Kotlin class. Sealed hierarchies are serialized with a `"type"` discriminator.
+
+**JSON rules** (`WidgetJson`)
+
+- `classDiscriminator = "type"`
+- `encodeDefaults = false`, so files stay compact and default values are part of the schema.
+- `ignoreUnknownKeys = true`, so a file written by a newer app version still opens in an older one.
+- Colors are written as `"#AARRGGBB"`. Reading also accepts `"#RRGGBB"`.
+- Every coordinate is in **design units**, with each frame relative to its parent.
+- `schemaVersion` is checked in `WidgetJson.migrate()`, which is the single place to upgrade old files.
+
+## Type tree
+
+```kotlin
+WidgetProject(schemaVersion, id, name, width, height, gridColumns, gridRows,
+              layers: List<Layer>, assets: List<Asset>, state: Map<String, Boolean>)
+
+sealed Layer                                  // common: id, name, frame, visible, locked, opacity,
+ ├─ "shape"  Layer.Shape(shape, fill?, stroke?, shadows[], booleanOps[], surface?)   //  blendMode,
+ ├─ "text"   Layer.Text(content: List<TextSegment>, style: TextStyleSpec)            //  rules[],
+ ├─ "image"  Layer.Image(assetId, fit, mask?: ShapeSpec, cornerRadii)                //  tapAction?
+ └─ "group"  Layer.Group(children[], layout: GroupLayout, mask?: ShapeSpec)
+
+Frame(x, y, width, height, rotation)          // rotation: clockwise degrees around the center
+
+sealed ShapeSpec
+ ├─ "rect"(corners: CornerRadii)  ├─ "ellipse"   ├─ "squircle"(exponent)  ├─ "pill"
+ ├─ "polygon"(sides, cornerRadius) ├─ "star"(points, innerRatio, cornerRadius)
+ ├─ "arch"(bottomRadius)          └─ "blob"(seed, lobes, wobble)
+CornerRadii(topStart, topEnd, bottomEnd, bottomStart)
+BooleanOp(op: Merge|Cutout|Intersect|Exclude, shape, frame)    // → android.graphics.Path.Op
+
+sealed Fill
+ ├─ "solid"(color)  ├─ "linear"(stops, angle)  ├─ "radial"(stops, centerX, centerY, radius)
+ ├─ "sweep"(stops, centerX, centerY, startAngle)  └─ "mesh"(columns, rows, colors)
+Stroke(width, fill, align: Inside|Center|Outside, dash[])
+Shadow(color, dx, dy, blur, spread)                            // stack several for soft depth
+SurfacePreset: FrostedGlass|SoftShadowCard|Neumorphic|CrispOutline|LinearGradient|MeshGradient
+
+sealed GroupLayout
+ ├─ "freeform"  ├─ "row"(spacing, padding, align)  └─ "column"(spacing, padding, align)
+
+TextStyleSpec(font: FontRef, size, weight, italic, fill: Fill, stroke?, shadows[],
+              letterSpacing, lineHeight, align: Alignment9, case, curve, autoFit,
+              minSize, maxLines, skewX)
+sealed FontRef  ├─ "builtin"(family)  └─ "asset"(assetId)
+sealed TextSegment  ├─ "text"(text)  └─ "chip"(data: DataRef)
+
+sealed DataRef                                                 // the "data chips"
+ ├─ "time"(pattern)  ├─ "date"(pattern)  ├─ "battery"(field: Percent|Charging)
+ ├─ "weather"(field) ├─ "media"(field: Title|Artist|Album|IsPlaying)  └─ "state"(key)
+
+VisualRule(id, condition: Condition, effects: List<Effect>, enabled)
+sealed Condition
+ ├─ "compare"(data: DataRef, op: < ≤ > ≥ = ≠ contains, value: Operand)
+ ├─ "all"(conditions)  ├─ "any"(conditions)  └─ "not"(condition)
+sealed Operand  ├─ "number"  ├─ "text"  └─ "bool"
+sealed Effect
+ ├─ "fill"(fill)  ├─ "strokeColor"(color)  ├─ "opacity"  ├─ "visible"  ├─ "rotation"  └─ "offset"(dx, dy)
+
+sealed TapAction
+ ├─ "launchApp"(packageName)  ├─ "toggle"(key)  ├─ "media"(PlayPause|Next|Previous)  └─ "openEditor"
+```
+
+## How the parts fit together
+
+- **Data chips** are values, not formulas. The text editor stores each chip as a
+  `TextSegment.Chip`. At render time a `DataSnapshot` resolves it. The editor and the
+  widget host share the same `DataSnapshot` implementation (`app/providers/DeviceData`).
+- **Rules** are evaluated by `RuleEngine.apply(layer, data)` just before each layer is drawn.
+  The stored layer never changes, so the editor still shows and edits the base style.
+- **"Fit Inside Shape"** is `Layer.Group.mask` (clips all children) or `Layer.Image.mask`.
+- **Surface presets** write ordinary fill, stroke and shadow values (`SurfacePresets.apply`),
+  so the renderer needs no special cases. `surface` is kept only so the picker can show
+  which preset is selected.
+
+## Example: the starter widget (abridged)
+
+The full file comes from `./gradlew :core:model:test` (`core/model/build/sample-project.json`).
+
+```json
+{
+  "id": "ff4371a6",
+  "name": "My first widget",
+  "layers": [
+    {
+      "type": "shape", "id": "b7c22743", "name": "Card",
+      "frame": { "x": 8.0, "y": 8.0, "width": 304.0, "height": 144.0 },
+      "shape": { "type": "rect", "corners": { "topStart": 28.0, "topEnd": 28.0, "bottomEnd": 28.0, "bottomStart": 28.0 } },
+      "fill": { "type": "linear", "angle": 135.0,
+                "stops": [ { "position": 0.0, "color": "#59FFFFFF" }, { "position": 1.0, "color": "#1FFFFFFF" } ] },
+      "stroke": { "width": 1.0, "fill": { "type": "solid", "color": "#99FFFFFF" } },
+      "shadows": [ { "color": "#26000000", "dy": 8.0, "blur": 24.0 } ],
+      "surface": "FrostedGlass"
+    },
+    {
+      "type": "text", "id": "3553be1f", "name": "Clock",
+      "frame": { "x": 28.0, "y": 26.0, "width": 180.0, "height": 64.0 },
+      "content": [ { "type": "chip", "data": { "type": "time" } } ],
+      "style": { "size": 56.0, "weight": 700, "letterSpacing": -0.02, "align": "CenterStart", "autoFit": true }
+    },
+    {
+      "type": "shape", "id": "996f600e", "name": "Battery ring",
+      "frame": { "x": 218.0, "y": 36.0, "width": 80.0, "height": 80.0 },
+      "shape": { "type": "ellipse" },
+      "fill": { "type": "sweep", "stops": [ { "position": 0.0, "color": "#FF55EFC4" }, { "position": 1.0, "color": "#FF00B894" } ] },
+      "booleanOps": [ { "op": "Cutout", "shape": { "type": "ellipse" },
+                        "frame": { "x": 10.0, "y": 10.0, "width": 60.0, "height": 60.0 } } ],
+      "rules": [ {
+        "id": "1f0c2e9a",
+        "condition": { "type": "compare", "data": { "type": "battery" }, "op": "Less",
+                       "value": { "type": "number", "value": 20.0 } },
+        "effects": [ { "type": "fill", "fill": { "type": "solid", "color": "#FFFF5252" } } ]
+      } ]
+    },
+    {
+      "type": "text", "id": "a81d5b30", "name": "Battery",
+      "frame": { "x": 218.0, "y": 60.0, "width": 80.0, "height": 32.0 },
+      "content": [ { "type": "chip", "data": { "type": "battery" } } ],
+      "style": { "size": 18.0, "weight": 700 }
+    }
+  ]
+}
+```

@@ -1,0 +1,116 @@
+package dev.widgetmaker.editor.panels
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
+import androidx.compose.ui.unit.dp
+import dev.widgetmaker.editor.EditorViewModel
+import dev.widgetmaker.editor.LayerThumbnail
+import dev.widgetmaker.editor.text.ChipTextField
+import dev.widgetmaker.model.Argb
+import dev.widgetmaker.model.FontRef
+import dev.widgetmaker.model.Layer
+import dev.widgetmaker.model.TextCase
+import dev.widgetmaker.model.TextStyleSpec
+import dev.widgetmaker.model.WidgetProject
+import dev.widgetmaker.model.geometry.Frame
+import dev.widgetmaker.render.DefaultRenderAssets
+import kotlin.math.roundToInt
+
+enum class TextTab(val label: String) { Text("Text"), Font("Font"), Color("Color"), Size("Size"), Effects("Effects") }
+
+private val FamilyNames = mapOf(
+    "sans" to "Sans", "serif" to "Serif", "mono" to "Mono", "condensed" to "Condensed", "rounded" to "Medium", "cursive" to "Script",
+)
+
+@Composable
+fun TextPanel(layer: Layer.Text, tab: TextTab, project: WidgetProject, vm: EditorViewModel, focusRequest: Int) {
+    fun style(k: String?, f: (TextStyleSpec) -> TextStyleSpec) = vm.editSelected(k) { (it as Layer.Text).copy(style = f(it.style)) }
+    val st = layer.style
+    when (tab) {
+        TextTab.Text -> key(layer.id) {
+            ChipTextField(layer.content, { segs -> vm.editSelected("content") { (it as Layer.Text).copy(content = segs) } }, focusRequest)
+        }
+        TextTab.Font -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Font", style = MaterialTheme.typography.labelLarge)
+            // Live font browser: each tile renders your actual widget text in that font.
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(DefaultRenderAssets.BUILT_IN_FAMILIES) { fam ->
+                    val ref = FontRef.BuiltIn(fam)
+                    ThumbnailTile(FamilyNames[fam] ?: fam, st.font == ref, { style(null) { it.copy(font = ref) } }, size = 76.dp) {
+                        LayerThumbnail(
+                            layer.copy(
+                                id = "f-$fam", frame = Frame(0f, 0f, 160f, 64f), rules = emptyList(),
+                                style = st.copy(font = ref, size = 30f, autoFit = true, maxLines = 1, curve = 0f, fill = dev.widgetmaker.model.Fill.Solid(Argb.hex(0xFFF1F1F5)), shadows = emptyList(), stroke = null),
+                            ),
+                            Modifier.fillMaxSize(), padding = 0.08f,
+                        )
+                    }
+                }
+            }
+            LabeledSlider("Weight", st.weight.toFloat(), 100f..900f, { w -> style("weight") { it.copy(weight = (w / 100f).roundToInt() * 100) } })
+            Segmented(listOf(false to "Upright", true to "Italic"), st.italic) { i -> style(null) { it.copy(italic = i) } }
+        }
+        TextTab.Color -> FillEditor(st.fill) { f, k -> style(k) { it.copy(fill = f) } }
+        TextTab.Size -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LabeledSlider("Font size", st.size, 6f..160f, { s -> style("size") { it.copy(size = s) } })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Auto-Fit Text", style = MaterialTheme.typography.labelLarge)
+                InfoTip("Auto-Fit Text", "Shrinks the text when it gets longer, so changing data like a song title never spills out of its box.") {
+                    drawRect(Color(0xFF7C6CFF), Offset(size.width * 0.15f, size.height * 0.25f), Size(size.width * 0.7f, size.height * 0.5f), style = DrawStroke(3f))
+                    drawRect(Color(0xFFB4A8FF), Offset(size.width * 0.2f, size.height * 0.4f), Size(size.width * 0.6f, size.height * 0.2f))
+                }
+                Spacer(Modifier.weight(1f))
+                Switch(st.autoFit, { on -> style(null) { it.copy(autoFit = on) } })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NineDotGrid(st.align, { a -> style(null) { it.copy(align = a) } })
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Text alignment", style = MaterialTheme.typography.labelLarge)
+                    Text("Where the text sits inside its box.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            MoreOptions("textsize-${layer.id}") {
+                LabeledSlider("Lines", st.maxLines.toFloat(), 1f..6f, { n -> style("lines") { it.copy(maxLines = n.roundToInt()) } })
+                if (st.autoFit) LabeledSlider("Smallest size", st.minSize, 4f..st.size.coerceAtLeast(5f), { s -> style("min") { it.copy(minSize = s) } })
+                SizeTab(layer, project, vm)
+            }
+        }
+        TextTab.Effects -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LabeledSlider("Curve", st.curve, -360f..360f, { c -> style("curve") { it.copy(curve = if (kotlin.math.abs(c) < 6f) 0f else c) } }, {
+                when { it == 0f -> "Straight"; kotlin.math.abs(it) >= 359f -> "Circle"; else -> "${it.roundToInt()}°" }
+            }) {
+                InfoTip("Curved text", "Bends the text along an arc. Slide right to arch it up, left to curve it down, or all the way for a full circle.") {
+                    drawArc(Color(0xFF7C6CFF), 200f, 140f, false, Offset(size.width * 0.2f, size.height * 0.2f), Size(size.width * 0.6f, size.height * 1.4f), style = DrawStroke(4f))
+                }
+            }
+            OutlineEditor(st.stroke) { s, k -> style(k) { it.copy(stroke = s) } }
+            Text("Shadow", style = MaterialTheme.typography.labelLarge)
+            ShadowTab("text-${layer.id}", st.shadows) { s, k -> style("tshadow-$k") { it.copy(shadows = s) } }
+            MoreOptions("texteffects-${layer.id}") {
+                LabeledSlider("Letter spacing", st.letterSpacing * 100f, -10f..50f, { v -> style("ls") { it.copy(letterSpacing = v / 100f) } })
+                LabeledSlider("Line height", st.lineHeight, 0.7f..2.5f, { v -> style("lh") { it.copy(lineHeight = v) } }, { "%.2f".format(it) })
+                LabeledSlider("Slant", -st.skewX * 100f, -40f..40f, { v -> style("skew") { it.copy(skewX = -v / 100f) } })
+                Text("Letter case", style = MaterialTheme.typography.labelLarge)
+                Segmented(listOf(TextCase.AsTyped to "As typed", TextCase.Upper to "AA", TextCase.Lower to "aa", TextCase.Title to "Aa"), st.case) { c -> style(null) { it.copy(case = c) } }
+            }
+        }
+    }
+}

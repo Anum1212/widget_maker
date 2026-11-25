@@ -1,0 +1,188 @@
+package dev.widgetmaker.editor
+
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.widgetmaker.editor.canvas.EditorCanvas
+import dev.widgetmaker.editor.layers.LayerDrawer
+import dev.widgetmaker.editor.panels.BottomPanel
+import dev.widgetmaker.editor.wallpaper.WallpaperBackground
+import dev.widgetmaker.editor.wallpaper.WallpaperController
+import dev.widgetmaker.editor.wallpaper.WallpaperImage
+import dev.widgetmaker.editor.wallpaper.WallpaperSource
+import kotlinx.coroutines.launch
+
+/**
+ * The editor layout. The canvas takes a fixed ~70% of the height so it never jumps around,
+ * and the contextual panel covers the rest. The panel slides away while you drag.
+ */
+@Composable
+fun EditorScreen(vm: EditorViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val data by vm.data.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val wallpaper = remember { WallpaperController() }
+    val source = remember { WallpaperSource(ctx) }
+    var wallpaperImage by remember { mutableStateOf<WallpaperImage?>(null) }
+
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch { runCatching { source.savePicked(uri) }; wallpaper.reload() }
+    }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { wallpaper.reload() }
+
+    BackHandler(state.layersOpen || state.selectedId != null) {
+        if (state.layersOpen) vm.setLayersOpen(false) else vm.select(null)
+    }
+
+    CompositionLocalProvider(LocalDataSnapshot provides data) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val canvasHeight = maxHeight * 0.68f
+            WallpaperBackground(state.wallpaperMode, wallpaper, onLoaded = { wallpaperImage = it })
+
+            Column(Modifier.fillMaxSize()) {
+                TopBar(
+                    state = state, vm = vm,
+                    onPickBackground = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onResetBackground = { source.clearPicked(); wallpaper.reload() },
+                )
+                Box(Modifier.fillMaxWidth().height(canvasHeight - 56.dp)) {
+                    EditorCanvas(state, vm, Modifier.fillMaxSize())
+                    val img = wallpaperImage
+                    if (img is WallpaperImage.Gradient && state.selectedId == null) {
+                        AssistChip(
+                            onClick = {
+                                if (img.needsPermission && Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) askPermission.launch(WallpaperSource.READ_PERMISSION)
+                                else pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            label = { Text(if (img.needsPermission) "Show my wallpaper" else "Preview on a photo") },
+                            leadingIcon = { Icon(Icons.Rounded.Wallpaper, null, Modifier.size(18.dp)) },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = Color.Black.copy(alpha = 0.35f), labelColor = Color.White, leadingIconContentColor = Color.White),
+                            border = null,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = state.interaction == Interaction.None,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                BottomPanel(state, vm, maxHeight = maxHeight - canvasHeight - 90.dp)
+            }
+
+            // Layer drawer with a scrim behind it.
+            AnimatedVisibility(state.layersOpen, enter = fadeIn(), exit = fadeOut()) {
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))
+                        .clickable(remember { MutableInteractionSource() }, indication = null) { vm.setLayersOpen(false) },
+                )
+            }
+            AnimatedVisibility(
+                state.layersOpen,
+                enter = slideInHorizontally { it },
+                exit = slideOutHorizontally { it },
+                modifier = Modifier.align(Alignment.CenterEnd),
+            ) { LayerDrawer(state, vm) }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(state: EditorState, vm: EditorViewModel, onPickBackground: () -> Unit, onResetBackground: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val glass = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.28f), contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.35f), disabledContainerColor = Color.Black.copy(alpha = 0.18f))
+    Row(
+        Modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent)))
+            .statusBarsPadding().padding(horizontal = 12.dp).height(56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(state.project.name, style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.weight(1f).padding(start = 4.dp), maxLines = 1)
+        IconButton(onClick = vm::undo, enabled = state.canUndo, colors = glass) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
+        Spacer(Modifier.size(4.dp))
+        IconButton(onClick = vm::redo, enabled = state.canRedo, colors = glass) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
+        Spacer(Modifier.size(4.dp))
+        Box {
+            IconButton(onClick = { menu = true }, colors = glass) {
+                Icon(
+                    when (state.wallpaperMode) {
+                        WallpaperMode.Clear -> Icons.Rounded.Wallpaper
+                        WallpaperMode.Dim -> Icons.Rounded.BrightnessMedium
+                        WallpaperMode.Blur -> Icons.Rounded.BlurOn
+                    },
+                    "Background",
+                )
+            }
+            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Clear wallpaper") }, leadingIcon = { Icon(Icons.Rounded.Wallpaper, null) }, onClick = { vm.setWallpaperMode(WallpaperMode.Clear); menu = false })
+                DropdownMenuItem(text = { Text("Dim wallpaper") }, leadingIcon = { Icon(Icons.Rounded.BrightnessMedium, null) }, onClick = { vm.setWallpaperMode(WallpaperMode.Dim); menu = false })
+                DropdownMenuItem(text = { Text("Blur wallpaper") }, leadingIcon = { Icon(Icons.Rounded.BlurOn, null) }, onClick = { vm.setWallpaperMode(WallpaperMode.Blur); menu = false })
+                DropdownMenuItem(text = { Text("Preview on a photo…") }, leadingIcon = { Icon(Icons.Rounded.Image, null) }, onClick = { onPickBackground(); menu = false })
+                DropdownMenuItem(text = { Text("Use my wallpaper") }, onClick = { onResetBackground(); menu = false })
+            }
+        }
+        Spacer(Modifier.size(4.dp))
+        IconButton(onClick = { vm.setLayersOpen(true) }, colors = glass, modifier = Modifier.background(Color.Transparent, CircleShape)) {
+            Icon(Icons.Rounded.Layers, "Layers")
+        }
+    }
+}
