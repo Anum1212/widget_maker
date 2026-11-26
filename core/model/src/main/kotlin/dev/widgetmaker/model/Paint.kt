@@ -84,6 +84,8 @@ data class Shadow(
     val blur: Float = 12f,
     /** Grows (or shrinks if negative) the shadow shape before blurring. */
     val spread: Float = 0f,
+    /** Inside the shape instead of behind it: an inner shadow, or an inner glow in a light color. */
+    val inside: Boolean = false,
 )
 
 @Serializable
@@ -92,3 +94,30 @@ enum class BlendMode { Normal, Multiply, Screen, Overlay, Darken, Lighten, Add }
 /** One-tap looks. Applying a preset writes ordinary fill/stroke/shadow values (see [SurfacePresets]). */
 @Serializable
 enum class SurfacePreset { FrostedGlass, SoftShadowCard, Neumorphic, CrispOutline, LinearGradient, MeshGradient }
+
+/**
+ * Color adjustments for a layer and everything it draws.
+ * [brightness] -1..1 (0 = unchanged), [contrast] 0..2 and [saturation] 0..2 (1 = unchanged).
+ */
+@Serializable
+data class ColorAdjust(val brightness: Float = 0f, val contrast: Float = 1f, val saturation: Float = 1f) {
+    val isIdentity: Boolean get() = brightness == 0f && contrast == 1f && saturation == 1f
+
+    /** A 4×5 Android ColorMatrix (row-major): saturation, then contrast around mid-grey, then brightness. */
+    fun matrix(): FloatArray {
+        val s = saturation.coerceIn(0f, 3f)
+        val c = contrast.coerceIn(0f, 3f)
+        val b = brightness.coerceIn(-1f, 1f) * 255f
+        // Luminance weights (Rec. 709).
+        val lr = 0.2126f * (1 - s)
+        val lg = 0.7152f * (1 - s)
+        val lb = 0.0722f * (1 - s)
+        val off = 128f * (1 - c) + b
+        return floatArrayOf(
+            c * (lr + s), c * lg, c * lb, 0f, off,
+            c * lr, c * (lg + s), c * lb, 0f, off,
+            c * lr, c * lg, c * (lb + s), 0f, off,
+            0f, 0f, 0f, 1f, 0f,
+        )
+    }
+}

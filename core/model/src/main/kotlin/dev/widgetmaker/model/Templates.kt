@@ -62,6 +62,10 @@ object Templates {
         Template("weathercard", "Weather card", "Icon that follows the sky, city, high/low and a little scene", 4, 2, ::weatherCard),
         Template("yourday", "Your day", "Date, weather, next event and the month, with a tap for each", 4, 2, ::yourDay),
         Template("flipclock", "Flip clock", "Hours and minutes on cards that flip over as time passes", 4, 2, ::flipClock),
+        Template("glassclock", "Glass clock", "Stacked time and date on neon glass", 2, 2, Glass::clock),
+        Template("glassbattery", "Glass battery", "Charge ring with a bolt while charging, on neon glass", 2, 2, Glass::battery),
+        Template("glassweather", "Glass weather", "Sky icon, temperature and high/low on neon glass", 2, 2, Glass::weather),
+        Template("glassbig", "Glass big clock", "Big time with AM/PM and the date on a wide glass card", 4, 2, Glass::bigClock),
         Template("blank", "Blank", "Start from an empty canvas", 4, 2, ::blank),
     )
 

@@ -58,7 +58,7 @@ Added in Milestone 4:
 
 Added in Milestone 5:
 
-- The app opens on **your widgets**. Tap **New widget** to start from one of 15 templates, or
+- The app opens on **your widgets**. Tap **New widget** to start from one of 19 templates, or
   use **⋮** on a card to rename, duplicate, export as `.zip` or delete.
 - The **import** button (top right) opens a `.zip` bundle as a new design, with its fonts and images.
 - Each home-screen widget can show a **different design**: pick it when placing the widget, or
@@ -84,6 +84,11 @@ Element library:
   fog), plus temperature, conditions, city and high/low. **Calendar** elements: a month
   calendar with today circled, the year, a "21 Thu May" date stack, and an event pill that
   opens your calendar.
+- **Neon glass:** Add → Glass drops a tinted see-through card with glowing corners and a lit
+  rim. Every piece is editable. Use the **Corners** color option for four-corner gradients,
+  **Effects → Softness** to turn shapes into glows, **Shadow → Inside** for inner glows, and
+  Brightness, Contrast and Saturation on shapes, photos and groups. Start from the Glass clock,
+  battery, weather or big clock templates.
 - **Flip clock:** turn any group into a flip card (group panel → Flips when it changes). When
   its time or data changes, the top half folds down like a real flip clock, both in the editor
   and on the home screen. Start from the **Flip clock** template, or add Flip hours/minutes.

@@ -3,6 +3,7 @@ package dev.widgetmaker.render
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -23,6 +24,7 @@ import dev.widgetmaker.model.Shadow
 import dev.widgetmaker.model.StrokeAlign
 import dev.widgetmaker.model.WidgetProject
 import dev.widgetmaker.model.tree.LayoutEngine
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -81,22 +83,31 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     fun drawContent(canvas: Canvas, layer: Layer, data: DataSnapshot) {
         val l = RuleEngine.apply(layer, data)
         if (!l.visible) return
-        val isolated = l.opacity < 1f || l.blendMode != BlendMode.Normal
+        val adjust = when (l) {
+            is Layer.Shape -> l.adjust
+            is Layer.Image -> l.adjust
+            is Layer.Group -> l.adjust
+            else -> null
+        }?.takeUnless { it.isIdentity }
+        val isolated = l.opacity < 1f || l.blendMode != BlendMode.Normal || adjust != null
         val save = if (isolated) {
             layerPaint.alpha = (l.opacity.coerceIn(0f, 1f) * 255).toInt()
             layerPaint.xfermode = l.blendMode.toXfermode()
+            layerPaint.colorFilter = adjust?.let { ColorMatrixColorFilter(it.matrix()) }
             canvas.saveLayer(null, layerPaint)
         } else canvas.save()
-        when (l) {
-            is Layer.Shape -> drawShape(canvas, l)
-            is Layer.Text -> text.draw(canvas, l, data)
-            is Layer.Image -> drawImage(canvas, l)
-            is Layer.Progress -> drawProgress(canvas, l, data)
-            is Layer.Icon -> drawIcon(canvas, l)
-            is Layer.MonthGrid -> drawMonthGrid(canvas, l, data)
-            is Layer.Group -> drawGroup(canvas, l, data)
-        }
+        drawKind(canvas, l, data)
         canvas.restoreToCount(save)
+    }
+
+    private fun drawKind(canvas: Canvas, l: Layer, data: DataSnapshot) = when (l) {
+        is Layer.Shape -> drawShape(canvas, l)
+        is Layer.Text -> text.draw(canvas, l, data)
+        is Layer.Image -> drawImage(canvas, l)
+        is Layer.Progress -> drawProgress(canvas, l, data)
+        is Layer.Icon -> drawIcon(canvas, l)
+        is Layer.MonthGrid -> drawMonthGrid(canvas, l, data)
+        is Layer.Group -> drawGroup(canvas, l, data)
     }
 
     private fun drawShape(canvas: Canvas, layer: Layer.Shape) {
@@ -105,18 +116,30 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         val path = cache.layerPath(layer)
         val fill = layer.fill
 
-        if (layer.shadows.isNotEmpty()) {
+        if (layer.shadows.any { !it.inside }) {
             val save = canvas.save()
             // Like CSS box-shadow: don't darken the inside of translucent surfaces (glass).
             if (fill == null || !TextRenderer.isOpaque(fill)) canvas.clipOutPath(path)
-            for (s in layer.shadows) drawShadow(canvas, path, s, w, h)
+            for (s in layer.shadows) if (!s.inside) drawShadow(canvas, path, s, w, h)
             canvas.restoreToCount(save)
         }
 
+        // Softness: blur the fill and the outline.
+        val soft = if (layer.blur > 0f) BlurMaskFilter(layer.blur, BlurMaskFilter.Blur.NORMAL) else null
         if (fill != null) {
             fillPaint.style = Paint.Style.FILL
             cache.fill(fillPaint, fill, w, h)
+            fillPaint.maskFilter = soft
             canvas.drawPath(path, fillPaint)
+            fillPaint.maskFilter = null
+        }
+
+        // Inner shadows and glows sit on the fill, inside the outline.
+        if (layer.shadows.any { it.inside }) {
+            val save = canvas.save()
+            canvas.clipPath(path)
+            for (s in layer.shadows) if (s.inside) drawInnerShadow(canvas, path, s, w, h)
+            canvas.restoreToCount(save)
         }
 
         layer.stroke?.let { st ->
@@ -129,9 +152,31 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
                 StrokeAlign.Outside -> { canvas.clipOutPath(path); strokePaint.strokeWidth = st.width * 2f }
                 StrokeAlign.Center -> strokePaint.strokeWidth = st.width
             }
+            strokePaint.maskFilter = soft
             canvas.drawPath(path, strokePaint)
+            strokePaint.maskFilter = null
             canvas.restoreToCount(save)
         }
+    }
+
+    /**
+     * A shadow cast inward from the edge: a frame around the (shrunk, shifted) shape, blurred and
+     * clipped to the shape by the caller. Light colors make an inner glow, like a lit glass rim.
+     */
+    private fun drawInnerShadow(canvas: Canvas, path: Path, s: Shadow, w: Float, h: Float) {
+        shadowPaint.color = s.color.value
+        shadowPaint.maskFilter = if (s.blur > 0f) BlurMaskFilter(s.blur, BlurMaskFilter.Blur.NORMAL) else null
+        val hole = Path(path)
+        if (s.spread != 0f && w > 0f && h > 0f) {
+            val sx = max(0.01f, (w - 2 * s.spread) / w)
+            val sy = max(0.01f, (h - 2 * s.spread) / h)
+            hole.transform(Matrix().apply { setScale(sx, sy, w / 2f, h / 2f) })
+        }
+        hole.offset(s.dx, s.dy)
+        val pad = s.blur * 2f + abs(s.dx) + abs(s.dy) + abs(s.spread) + 4f
+        val ring = Path().apply { addRect(-pad, -pad, w + pad, h + pad, Path.Direction.CW) }
+        ring.op(hole, Path.Op.DIFFERENCE)
+        canvas.drawPath(ring, shadowPaint)
     }
 
     private fun drawShadow(canvas: Canvas, path: Path, s: Shadow, w: Float, h: Float) {

@@ -31,6 +31,7 @@ import dev.widgetmaker.editor.EditorViewModel
 import dev.widgetmaker.editor.LayerThumbnail
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.BlendMode
+import dev.widgetmaker.model.ColorAdjust
 import dev.widgetmaker.model.ColorStop
 import dev.widgetmaker.model.CornerRadii
 import dev.widgetmaker.model.Fill
@@ -123,13 +124,20 @@ private val ShadowPresets: List<Pair<String, List<Shadow>>> = listOf(
     "Hard" to listOf(Shadow(Argb.hex(0x66000000), 4f, 4f, 0f)),
 )
 
+/** Shapes only: glows inside the edge, for lit glass rims. */
+private val GlassShadowPresets: List<Pair<String, List<Shadow>>> = listOf(
+    "Inner glow" to listOf(Shadow(Argb.hex(0x99FFFFFF), 0f, 0f, 10f, inside = true)),
+    "Neon rim" to listOf(Shadow(Argb.hex(0xAAB06CFF), 0f, 0f, 22f), Shadow(Argb.hex(0xCCE0B0FF), 0f, 0f, 8f, inside = true)),
+    "Inset" to listOf(Shadow(Argb.hex(0x59000000), 0f, 4f, 8f, inside = true)),
+)
+
 /** Shadow controls. [shadows]/[onChange] cover both shape and text shadows. */
 @Composable
-fun ShadowTab(key: String, shadows: List<Shadow>, onChange: (List<Shadow>, String) -> Unit) {
+fun ShadowTab(key: String, shadows: List<Shadow>, allowInside: Boolean = false, onChange: (List<Shadow>, String) -> Unit) {
     val main = shadows.lastOrNull()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(ShadowPresets) { (name, preset) ->
+            items(if (allowInside) ShadowPresets + GlassShadowPresets else ShadowPresets) { (name, preset) ->
                 ThumbnailTile(name, preset == shadows, { onChange(preset, "preset") }, size = 56.dp) {
                     LayerThumbnail(
                         Layer.Shape(id = "p", frame = Frame(0f, 0f, 40f, 40f), shape = ShapeSpec.Rectangle(CornerRadii.all(10f)), fill = Fill.Solid(Argb.White), shadows = preset),
@@ -140,6 +148,7 @@ fun ShadowTab(key: String, shadows: List<Shadow>, onChange: (List<Shadow>, Strin
         }
         if (main != null) {
             fun upd(s: Shadow, k: String) = onChange(shadows.dropLast(1) + s, k)
+            if (allowInside) Segmented(listOf(false to "Behind", true to "Inside (glow)"), main.inside) { upd(main.copy(inside = it), "inside") }
             LabeledSlider("Blur", main.blur, 0f..60f, { upd(main.copy(blur = it), "blur") })
             LabeledSlider("Distance", main.dy, -30f..30f, { upd(main.copy(dy = it), "dy") })
             LabeledSlider("Strength", main.color.alpha / 2.55f, 0f..100f, { upd(main.copy(color = main.color.withAlpha(it / 100f)), "alpha") }, { "${it.roundToInt()}%" })
@@ -150,5 +159,17 @@ fun ShadowTab(key: String, shadows: List<Shadow>, onChange: (List<Shadow>, Strin
                 SwatchRow(main.color.toColor().copy(alpha = 1f), { c -> upd(main.copy(color = c.toArgb32().withAlpha(main.color.alpha / 255f)), "scolor") })
             }
         }
+    }
+}
+
+/** Brightness, contrast and saturation for a shape, photo or group. */
+@Composable
+fun AdjustControls(adjust: ColorAdjust?, onChange: (ColorAdjust?, String) -> Unit) {
+    val a = adjust ?: ColorAdjust()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LabeledSlider("Brightness", a.brightness * 100f, -100f..100f, { onChange(a.copy(brightness = it / 100f), "bright") }, { "${it.roundToInt()}" })
+        LabeledSlider("Contrast", a.contrast * 100f, 0f..200f, { onChange(a.copy(contrast = it / 100f), "contrast") }, { "${it.roundToInt()}%" })
+        LabeledSlider("Saturation", a.saturation * 100f, 0f..200f, { onChange(a.copy(saturation = it / 100f), "sat") }, { "${it.roundToInt()}%" })
+        if (adjust != null && !adjust.isIdentity) androidx.compose.material3.TextButton(onClick = { onChange(null, "reset") }) { Text("Reset colors") }
     }
 }

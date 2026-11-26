@@ -181,3 +181,30 @@ class FlipTest {
         assertEquals(RefreshNeed.Minute, DataUsage.need(Templates.flipClock()))
     }
 }
+
+class GlassTest {
+    @Test fun colorAdjustIdentityLeavesColorsAlone() {
+        val m = ColorAdjust().matrix()
+        assertTrue(ColorAdjust().isIdentity)
+        // Red channel row is (1, 0, 0, 0, 0) at defaults.
+        assertEquals(1f, m[0], 1e-4f); assertEquals(0f, m[1], 1e-4f); assertEquals(0f, m[4], 1e-4f)
+        // Zero saturation gives every channel the same luminance weights.
+        val grey = ColorAdjust(saturation = 0f).matrix()
+        assertEquals(grey[0], grey[5], 1e-4f); assertEquals(grey[1], grey[11], 1e-4f)
+        // Brightness shifts every color channel by the same amount.
+        assertEquals(127.5f, ColorAdjust(brightness = 0.5f).matrix()[9], 1e-3f)
+    }
+
+    @Test fun glassCardIsEditablePieces() {
+        val card = Glass.card()
+        val glows = card.children.first() as Layer.Group
+        assertNotNull(glows.mask)
+        assertTrue(glows.children.filterIsInstance<Layer.Shape>().count { it.blur > 0f } == 2)
+        val rim = card.children.last() as Layer.Shape
+        assertTrue(rim.shadows.any { it.inside } && rim.shadows.any { !it.inside })
+        // Everything survives a save and load, including the new fields.
+        for (t in listOf(Glass.clock(), Glass.battery(), Glass.weather(), Glass.bigClock())) {
+            assertEquals(t.name, t, WidgetJson.decode(WidgetJson.encode(t)))
+        }
+    }
+}

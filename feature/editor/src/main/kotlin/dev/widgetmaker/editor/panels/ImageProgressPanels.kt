@@ -102,6 +102,9 @@ fun ImagePanel(layer: Layer.Image, tab: ImageTab, state: EditorState, vm: Editor
                 vm.editSelected { (it as Layer.Image).copy(fit = f) }
             }
             LabeledSlider("Opacity", layer.opacity * 100f, 0f..100f, { o -> vm.editSelected("opacity") { (it as Layer.Image).copy(opacity = o / 100f) } }, { "${it.roundToInt()}%" })
+            MoreOptions("img-adjust-${layer.id}") {
+                AdjustControls(layer.adjust) { a, k -> vm.editSelected("adj-$k") { (it as Layer.Image).copy(adjust = a) } }
+            }
         }
         ImageTab.Shape -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MaskPicker(layer.mask) { m -> vm.editSelected { (it as Layer.Image).copy(mask = m) } }

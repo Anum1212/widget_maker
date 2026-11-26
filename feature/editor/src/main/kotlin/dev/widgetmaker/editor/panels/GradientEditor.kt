@@ -35,14 +35,14 @@ import dev.widgetmaker.model.Fill
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private enum class FillKind(val label: String) { Solid("Solid"), Linear("Linear"), Radial("Radial"), Sweep("Sweep") }
+private enum class FillKind(val label: String) { Solid("Solid"), Linear("Linear"), Radial("Radial"), Sweep("Sweep"), Corners("Corners") }
 
 private fun Fill?.kind(): FillKind? = when (this) {
     null, is Fill.Solid -> FillKind.Solid
     is Fill.Linear -> FillKind.Linear
     is Fill.Radial -> FillKind.Radial
     is Fill.Sweep -> FillKind.Sweep
-    is Fill.Mesh -> null
+    is Fill.Mesh -> if (columns == 2 && rows == 2 && colors.size == 4) FillKind.Corners else null
 }
 
 private fun Fill?.stops(): List<ColorStop> = when (this) {
@@ -75,12 +75,14 @@ fun FillEditor(fill: Fill?, onChange: (Fill, String) -> Unit) {
                     FillKind.Linear -> Fill.Linear(stops, 45f)
                     FillKind.Radial -> Fill.Radial(stops)
                     FillKind.Sweep -> Fill.Sweep(stops)
+                    // Four corners: the first color top left, the last bottom right, the in-betweens across the other two.
+                    FillKind.Corners -> Fill.Mesh(2, 2, listOf(stops.first().color, colorAt(stops, 0.33f), colorAt(stops, 0.66f), stops.last().color))
                 },
                 "fillkind",
             )
         }
         when (fill) {
-            is Fill.Mesh -> Text(
+            is Fill.Mesh -> if (fill.kind() == FillKind.Corners) CornerControls(fill, stopIndex, { stopIndex = it }, onChange) else Text(
                 "This layer uses a mesh gradient from a Style preset. Pick a type above to replace it.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -185,4 +187,51 @@ private fun colorAt(stops: List<ColorStop>, x: Float): Argb {
     val a = s[b - 1]
     val t = (x - a.position) / (s[b].position - a.position).coerceAtLeast(1e-4f)
     return lerp(a.color.toColor(), s[b].color.toColor(), t).toArgb32()
+}
+
+private val CornerNames = listOf("Top left", "Top right", "Bottom left", "Bottom right")
+
+/**
+ * A corner gradient: one color in each corner, blended smoothly across the shape. Tap a corner
+ * to pick its color. Translucent colors let what's underneath show through, for tinted glass.
+ */
+@Composable
+private fun CornerControls(fill: Fill.Mesh, selected: Int, setSelected: (Int) -> Unit, onChange: (Fill, String) -> Unit) {
+    val sel = selected.coerceIn(0, 3)
+    val primary = MaterialTheme.colorScheme.primary
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        // A live preview with a tappable dot in each corner.
+        Canvas(
+            Modifier.height(96.dp).fillMaxWidth(0.45f).pointerInput(Unit) {
+                detectTapGestures { o -> setSelected((if (o.x > size.width / 2f) 1 else 0) + (if (o.y > size.height / 2f) 2 else 0)) }
+            },
+        ) {
+            val c = fill.colors.map { it.toColor() }
+            // One-pixel rows, each a left-to-right blend, so see-through colors don't double up at seams.
+            val rows = size.height.toInt().coerceAtLeast(1)
+            for (y in 0 until rows) {
+                val v = (y + 0.5f) / rows
+                drawRect(
+                    Brush.horizontalGradient(listOf(lerp(c[0], c[2], v), lerp(c[1], c[3], v)), 0f, size.width),
+                    Offset(0f, y.toFloat()), Size(size.width, 1f),
+                )
+            }
+            val r = 11.dp.toPx()
+            val pts = listOf(Offset(r + 4f, r + 4f), Offset(size.width - r - 4f, r + 4f), Offset(r + 4f, size.height - r - 4f), Offset(size.width - r - 4f, size.height - r - 4f))
+            pts.forEachIndexed { k, p ->
+                drawCircle(c[k].copy(alpha = 1f), r, p)
+                drawCircle(if (k == sel) primary else Color.White, r, p, style = Stroke(if (k == sel) 3.dp.toPx() else 1.5.dp.toPx()))
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(CornerNames[sel], style = MaterialTheme.typography.titleSmall)
+            Text("Tap a corner to change its color", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    SwatchRow(fill.colors[sel].toColor(), { c ->
+        onChange(fill.copy(colors = fill.colors.mapIndexed { i, a -> if (i == sel) c.toArgb32().withAlpha(a.alpha / 255f) else a }), "corner$sel")
+    })
+    LabeledSlider("See-through", (1f - fill.colors[sel].alpha / 255f) * 100f, 0f..100f, { t ->
+        onChange(fill.copy(colors = fill.colors.mapIndexed { i, a -> if (i == sel) a.withAlpha(1f - t / 100f) else a }), "corneralpha$sel")
+    }, { "${it.roundToInt()}%" })
 }

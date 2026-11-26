@@ -276,4 +276,21 @@ settings and analog faces are now built from small independent elements (`Elemen
 - New elements: **Flip hours**, **Flip minutes** and **Flip day** (Add → Clock face), plus a
   **Flip clock** template (olive slab, two cards).
 
+**Neon glass** (added next):
+
+- **Corner gradients:** the Color panel has a **Corners** option. Pick a color for each corner,
+  plus how see-through it is, and they blend smoothly across the shape (a 2×2 mesh fill).
+- **Softness** (`Layer.Shape.blur`): blurs a shape's edges. A soft colored circle becomes a
+  glow you can place anywhere, and several glows blend into a gradient.
+- **Inner glow** (`Shadow.inside`): shadows can sit inside the outline. In a light color they
+  give a lit glass rim. New presets: Inner glow, Neon rim and Inset.
+- **Adjust colors** (`ColorAdjust`): brightness, contrast and saturation for shapes, photos and
+  whole groups, applied with a color matrix.
+- **Glass** elements (Add → Glass): Glass card, Wide glass card, Glass circle, and pink and
+  blue glows. A glass card is ordinary layers: a corner-gradient tint and two soft glows in a
+  group set to Fit Inside Shape, under a gradient rim with an inner glow, so every part can be
+  edited.
+- Four templates: **Glass clock**, **Glass battery** (charge ring, bolt while charging),
+  **Glass weather** and **Glass big clock** (19 templates in all).
+
 **Not available:** a second hand that ticks on the home screen (widgets redraw once a minute).

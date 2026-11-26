@@ -30,6 +30,9 @@ sealed interface Layer {
         val stroke: Stroke? = null,
         val shadows: List<Shadow> = emptyList(),
         val booleanOps: List<BooleanOp> = emptyList(),
+        /** Softness: blurs the edges by this many design units. A soft colored circle makes a glow. */
+        val blur: Float = 0f,
+        val adjust: ColorAdjust? = null,
         /** Remembered so the picker can show which preset is active. */
         val surface: SurfacePreset? = null,
         override val visible: Boolean = true,
@@ -68,6 +71,7 @@ sealed interface Layer {
         /** "Fit Inside Shape": clip the image to this shape. */
         val mask: ShapeSpec? = null,
         val cornerRadii: CornerRadii = CornerRadii.Zero,
+        val adjust: ColorAdjust? = null,
         override val visible: Boolean = true,
         override val locked: Boolean = false,
         override val opacity: Float = 1f,
@@ -162,6 +166,8 @@ sealed interface Layer {
         val mask: ShapeSpec? = null,
         /** Turns the whole group like a clock hand. Put the hand in a group the size of the dial, pointing up. */
         val spin: ClockHand? = null,
+        /** Brightness, contrast and saturation for everything in the group. */
+        val adjust: ColorAdjust? = null,
         /** A flip card: when what it shows changes, the top half folds down like a flip clock. */
         val flip: Boolean = false,
         override val visible: Boolean = true,

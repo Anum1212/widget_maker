@@ -245,7 +245,7 @@ private fun AddPanel(vm: EditorViewModel) {
 
 // ---- Group ----------------------------------------------------------------------------------
 
-enum class GroupTab(val label: String) { Layout("Layout"), Mask("Fit Inside Shape"), Size("Size") }
+enum class GroupTab(val label: String) { Layout("Layout"), Mask("Fit Inside Shape"), Effects("Effects"), Size("Size") }
 
 private fun DrawScope.drawLayoutDiagram(layout: GroupLayout) {
     val c = Color(0xFFB4A8FF)
@@ -302,6 +302,10 @@ private fun GroupPanel(group: Layer.Group, tab: GroupTab, state: EditorState, vm
         }
         GroupTab.Mask -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MaskPicker(group.mask) { m -> edit(null) { it.copy(mask = m) } }
+        }
+        GroupTab.Effects -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Colors for everything in this group", style = MaterialTheme.typography.labelLarge)
+            AdjustControls(group.adjust) { a, k -> vm.editSelected("adj-$k") { (it as Layer.Group).copy(adjust = a) } }
         }
         GroupTab.Size -> SizeTab(group, state.project, vm)
     }

@@ -20,14 +20,14 @@ WidgetProject(schemaVersion, id, name, width, height, gridColumns, gridRows,
               swatches: List<Argb>)                       // swatches: saved colors (Milestone 2)
 
 sealed Layer                                  // common: id, name, frame, visible, locked, opacity,
- ├─ "shape"  Layer.Shape(shape, fill?, stroke?, shadows[], booleanOps[], surface?)   //  blendMode,
+ ├─ "shape"  Layer.Shape(shape, fill?, stroke?, shadows[], booleanOps[], blur, adjust?, surface?)  //  blendMode,
  ├─ "text"   Layer.Text(content: List<TextSegment>, style: TextStyleSpec)            //  rules[],
- ├─ "image"  Layer.Image(assetId, fit, mask?: ShapeSpec, cornerRadii, live?: AlbumArt)  //  tapAction?
+ ├─ "image"  Layer.Image(assetId, fit, mask?: ShapeSpec, cornerRadii, live?: AlbumArt, adjust?)  //  tapAction?
  ├─ "progress" Layer.Progress(source: DataRef, min, max, style: ProgressStyle, shape, track?, fill)
  ├─ "icon"   Layer.Icon(icon: IconSet key, fill)                                  // element library
  ├─ "monthgrid" Layer.MonthGrid(font, weight, textFill, headerFill, todayFill, todayTextFill,
  │              weekStart: Sunday|Monday, showHeader, textScale)                   // this month, today circled
- └─ "group"  Layer.Group(children[], layout: GroupLayout, mask?: ShapeSpec, spin?: Hour|Minute|Second, flip: Boolean)
+ └─ "group"  Layer.Group(children[], layout: GroupLayout, mask?: ShapeSpec, spin?: Hour|Minute|Second, flip: Boolean, adjust?)
 
 sealed ProgressStyle
  ├─ "bar"(direction: LeftToRight|RightToLeft|BottomToTop|TopToBottom)   // fills the inside of `shape`
@@ -44,9 +44,10 @@ BooleanOp(op: Merge|Cutout|Intersect|Exclude, shape, frame)    // → android.gr
 
 sealed Fill
  ├─ "solid"(color)  ├─ "linear"(stops, angle)  ├─ "radial"(stops, centerX, centerY, radius)
- ├─ "sweep"(stops, centerX, centerY, startAngle)  └─ "mesh"(columns, rows, colors)
+ ├─ "sweep"(stops, centerX, centerY, startAngle)  └─ "mesh"(columns, rows, colors)   // 2×2 = the Corners gradient
 Stroke(width, fill, align: Inside|Center|Outside, dash[])
-Shadow(color, dx, dy, blur, spread)                            // stack several for soft depth
+Shadow(color, dx, dy, blur, spread, inside)                    // stack several; inside = inner shadow or glow
+ColorAdjust(brightness -1..1, contrast 0..2, saturation 0..2) // applied as a color matrix
 SurfacePreset: FrostedGlass|SoftShadowCard|Neumorphic|CrispOutline|LinearGradient|MeshGradient
 
 sealed GroupLayout

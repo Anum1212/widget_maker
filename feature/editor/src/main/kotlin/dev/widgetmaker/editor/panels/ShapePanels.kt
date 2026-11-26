@@ -45,7 +45,7 @@ import dev.widgetmaker.model.geometry.Frame
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class ShapeTab(val label: String) { Style("Style"), Shape("Shape"), Color("Color"), Size("Size"), Shadow("Shadow") }
+enum class ShapeTab(val label: String) { Style("Style"), Shape("Shape"), Color("Color"), Size("Size"), Shadow("Shadow"), Effects("Effects") }
 
 val ShapeChoices: List<Pair<String, ShapeSpec>> = listOf(
     "Rectangle" to ShapeSpec.Rectangle(CornerRadii.all(12f)),
@@ -77,7 +77,15 @@ fun ShapePanel(layer: Layer.Shape, tab: ShapeTab, project: WidgetProject, vm: Ed
         ShapeTab.Shape -> ShapeGeometryTab(layer, vm)
         ShapeTab.Color -> FillEditor(layer.fill) { f, k -> vm.editSelected(k) { (it as Layer.Shape).copy(fill = f, surface = null) } }
         ShapeTab.Size -> SizeTab(layer, project, vm)
-        ShapeTab.Shadow -> ShadowTab(layer.id, layer.shadows) { s, k -> vm.editSelected("shadow-$k") { (it as Layer.Shape).copy(shadows = s) } }
+        ShapeTab.Shadow -> ShadowTab(layer.id, layer.shadows, allowInside = true) { s, k -> vm.editSelected("shadow-$k") { (it as Layer.Shape).copy(shadows = s) } }
+        ShapeTab.Effects -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LabeledSlider("Softness", layer.blur, 0f..60f, { b -> vm.editSelected("blur") { (it as Layer.Shape).copy(blur = b) } }, { if (it < 0.5f) "Sharp" else "${it.roundToInt()}" })
+            Text(
+                "Soft shapes melt into glows: drop a few soft colored circles behind a card, or inside a group set to Fit Inside Shape.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AdjustControls(layer.adjust) { a, k -> vm.editSelected("adj-$k") { (it as Layer.Shape).copy(adjust = a) } }
+        }
     }
 }
 

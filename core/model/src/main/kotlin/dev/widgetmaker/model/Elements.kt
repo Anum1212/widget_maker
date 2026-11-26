@@ -74,7 +74,7 @@ object ClockParts {
 // ---- Element library ---------------------------------------------------------------------------
 
 enum class ElementCategory(val label: String) {
-    Time("Time"), Date("Date"), Weather("Weather"), Calendar("Calendar"), Music("Music"), System("Quick settings"), Clock("Clock face"), Icons("Icons"),
+    Time("Time"), Date("Date"), Weather("Weather"), Calendar("Calendar"), Music("Music"), System("Quick settings"), Clock("Clock face"), Glass("Glass"), Icons("Icons"),
 }
 
 /** A ready-made piece the user drops onto the canvas. [build] makes a fresh layer at the origin. */
@@ -314,6 +314,13 @@ object Elements {
         add(Element("dial_face", "Round face", ElementCategory.Clock) {
             Layer.Shape(id = newId(), name = "Face", frame = Frame(0f, 0f, 140f, 140f), shape = ShapeSpec.Ellipse, fill = Fill.Solid(tile))
         })
+
+        // Neon glass: tinted see-through cards with corner glows, and soft glows to place anywhere.
+        add(Element("glass_card", "Glass card", ElementCategory.Glass) { Glass.card() })
+        add(Element("glass_wide", "Wide glass card", ElementCategory.Glass) { Glass.card(300f, 140f, radius = 30f) })
+        add(Element("glass_circle", "Glass circle", ElementCategory.Glass) { Glass.card(140f, 140f, round = true, name = "Glass circle") })
+        add(Element("glow_pink", "Pink glow", ElementCategory.Glass) { Glass.glow(Glass.pink, Frame(0f, 0f, 110f, 110f)) })
+        add(Element("glow_blue", "Blue glow", ElementCategory.Glass) { Glass.glow(Glass.blue, Frame(0f, 0f, 110f, 110f)) })
 
         // Plain icons, for decoration or your own buttons.
         IconSet.all.forEach { ic ->
