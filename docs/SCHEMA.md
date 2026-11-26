@@ -27,7 +27,7 @@ sealed Layer                                  // common: id, name, frame, visibl
  ├─ "icon"   Layer.Icon(icon: IconSet key, fill)                                  // element library
  ├─ "monthgrid" Layer.MonthGrid(font, weight, textFill, headerFill, todayFill, todayTextFill,
  │              weekStart: Sunday|Monday, showHeader, textScale)                   // this month, today circled
- └─ "group"  Layer.Group(children[], layout: GroupLayout, mask?: ShapeSpec, spin?: Hour|Minute|Second)
+ └─ "group"  Layer.Group(children[], layout: GroupLayout, mask?: ShapeSpec, spin?: Hour|Minute|Second, flip: Boolean)
 
 sealed ProgressStyle
  ├─ "bar"(direction: LeftToRight|RightToLeft|BottomToTop|TopToBottom)   // fills the inside of `shape`

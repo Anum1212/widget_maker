@@ -260,4 +260,20 @@ settings and analog faces are now built from small independent elements (`Elemen
 - While music access is on, home-screen widgets also redraw right away when Bluetooth, Wi-Fi,
   airplane mode, Do Not Disturb, ringer, location or battery saver changes.
 
+**Flip clock** (added next):
+
+- Any group can be a **flip card** (`Layer.Group.flip`). When the data it shows changes, the
+  old top half folds down onto the hinge at the group's middle, then the new bottom half
+  unfolds, with shading. Only cards whose text actually changes flip, so the hours stay put
+  while the minutes turn.
+- **Editor:** the renderer draws any moment of the fold (`FlipFrame`), and the canvas animates
+  it over 600 ms. A group's panel has **Flips when it changes** and a **Preview flip** button.
+- **Home screen:** widgets can't run drawing code, so the widget shows the halfway image (new
+  top, old bottom). Two `ViewFlipper`s per card play view animations over it: the old top half
+  falls, then the new bottom half rises. Up to 6 cards per widget can flip at once. What each
+  card last showed is saved (`FlipMemory`), so a flip still works when the minute tick starts
+  a fresh process. Turned (rotated) cards just change without folding.
+- New elements: **Flip hours**, **Flip minutes** and **Flip day** (Add → Clock face), plus a
+  **Flip clock** template (olive slab, two cards).
+
 **Not available:** a second hand that ticks on the home screen (widgets redraw once a minute).

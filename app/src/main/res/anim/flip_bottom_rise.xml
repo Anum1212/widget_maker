@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Once the top half has fallen, the new bottom half unfolds from the hinge (the top edge of this view). -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fillEnabled="true"
+    android:fillBefore="true"
+    android:fillAfter="true"
+    android:interpolator="@android:anim/decelerate_interpolator"
+    android:shareInterpolator="true">
+    <scale
+        android:startOffset="300"
+        android:duration="300"
+        android:fromXScale="1"
+        android:toXScale="1"
+        android:fromYScale="0"
+        android:toYScale="1"
+        android:pivotX="50%"
+        android:pivotY="0%" />
+</set>

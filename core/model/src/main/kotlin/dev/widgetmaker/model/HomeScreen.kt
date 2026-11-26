@@ -66,7 +66,10 @@ enum class RefreshNeed { Minute, Hour, Day, Events }
 
 object DataUsage {
     /** Every data source the project reads: chips, rules and progress layers. */
-    fun refs(project: WidgetProject): Set<DataRef> {
+    fun refs(project: WidgetProject): Set<DataRef> = refs(project.layers)
+
+    /** Every data source [layers] read, including their children. */
+    fun refs(layers: List<Layer>): Set<DataRef> {
         val out = mutableSetOf<DataRef>()
         fun cond(c: Condition) {
             when (c) {
@@ -90,7 +93,7 @@ object DataUsage {
                 }
             }
         }
-        walk(project.layers)
+        walk(layers)
         return out
     }
 

@@ -162,6 +162,8 @@ sealed interface Layer {
         val mask: ShapeSpec? = null,
         /** Turns the whole group like a clock hand. Put the hand in a group the size of the dial, pointing up. */
         val spin: ClockHand? = null,
+        /** A flip card: when what it shows changes, the top half folds down like a flip clock. */
+        val flip: Boolean = false,
         override val visible: Boolean = true,
         override val locked: Boolean = false,
         override val opacity: Float = 1f,

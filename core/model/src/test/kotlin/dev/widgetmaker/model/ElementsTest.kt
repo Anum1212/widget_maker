@@ -154,3 +154,30 @@ class PhoneDataTest {
         assertTrue(fillWhen(true) != fillWhen(false))
     }
 }
+
+class FlipTest {
+    private fun at(h: Int, m: Int) = DataSnapshot { r ->
+        when (r) {
+            is DataRef.Time -> DataFormat.time(LocalDateTime.of(2026, 11, 26, h, m), r)
+            is DataRef.Date -> DataValue(DataFormat.dateTime(LocalDateTime.of(2026, 11, 26, h, m), r.pattern))
+            else -> SampleData.resolve(r)
+        }
+    }
+
+    @Test fun onlyTheCardThatChangesFlips() {
+        val p = Templates.flipClock()
+        val (hours, minutes) = Flips.cards(p, at(14, 7)).map { it.group.id }
+        assertEquals(setOf(minutes), Flips.changed(p, at(14, 7), at(14, 8)))
+        assertEquals(setOf(hours, minutes), Flips.changed(p, at(14, 59), at(15, 0)))
+        assertTrue(Flips.changed(p, at(14, 8), at(14, 8)).isEmpty())
+    }
+
+    @Test fun cardsKnowWhereTheyFold() {
+        val card = Flips.cards(Templates.flipClock(), SampleData).first()
+        assertTrue(card.upright)
+        assertEquals(card.bounds.centerY, card.hingeY, 0.01f)
+        val turned = WidgetProject(id = "x", layers = listOf(card.group.withBase(frame = card.group.frame.copy(rotation = 20f))))
+        assertTrue(!Flips.cards(turned, SampleData).single().upright)
+        assertEquals(RefreshNeed.Minute, DataUsage.need(Templates.flipClock()))
+    }
+}

@@ -94,6 +94,22 @@ fun ClockHandPicker(group: Layer.Group, vm: EditorViewModel) {
     }
 }
 
+/** For groups: turn the group into a flip-clock card that flips over when what it shows changes. */
+@Composable
+fun FlipPicker(group: Layer.Group, vm: EditorViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Flips when it changes", style = MaterialTheme.typography.labelLarge)
+            InfoTip("Flip card", "When the time or other data in this group changes, the top half folds down at the group's middle and the new value flips into place, like a flip clock. Works on the home screen too.")
+        }
+        Segmented(listOf(false to "No", true to "Flip card"), group.flip) { on ->
+            vm.editSelected { (it as Layer.Group).copy(flip = on) }
+            if (on) vm.previewFlip()
+        }
+        if (group.flip) androidx.compose.material3.FilledTonalButton(onClick = vm::previewFlip) { Text("Preview flip") }
+    }
+}
+
 // ---- Month calendar --------------------------------------------------------------------------
 
 enum class MonthTab(val label: String) { Style("Style"), Colors("Colors"), Size("Size") }

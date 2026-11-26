@@ -39,16 +39,24 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     private val layerPaint = Paint()
     private val cache = RenderCache()
     private val text = TextRenderer(assets, cache)
+    /** Flip cards mid-turn during the current [draw] call, by group id. */
+    private var flips: Map<String, FlipFrame> = emptyMap()
+    private val shadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
 
     /**
      * Draws [project] with its top-left at the canvas origin, [scale] px per design unit.
      * @param clip clip to the widget bounds, as the launcher does.
      */
-    fun draw(canvas: Canvas, project: WidgetProject, scale: Float, data: DataSnapshot, clip: Boolean = true) {
+    fun draw(canvas: Canvas, project: WidgetProject, scale: Float, data: DataSnapshot, clip: Boolean = true, flips: Map<String, FlipFrame> = emptyMap()) {
+        this.flips = flips
         val save = canvas.save()
         canvas.scale(scale, scale)
         if (clip) canvas.clipRect(0f, 0f, project.width, project.height)
-        for (layer in project.layers) drawLayer(canvas, layer, data)
+        try {
+            for (layer in project.layers) drawLayer(canvas, layer, data)
+        } finally {
+            this.flips = emptyMap()
+        }
         canvas.restoreToCount(save)
     }
 
@@ -289,7 +297,47 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
 
     private fun drawGroup(canvas: Canvas, group: Layer.Group, data: DataSnapshot) {
         group.mask?.let { canvas.clipPath(cache.shapePath(it, group.frame.width, group.frame.height)) }
+        val flip = if (group.flip) flips[group.id] else null
+        if (flip == null || flip.progress >= 1f) {
+            drawChildren(canvas, group, data)
+            return
+        }
+        drawFlip(canvas, group, data, flip.old, flip.progress.coerceIn(0f, 1f))
+    }
+
+    private fun drawChildren(canvas: Canvas, group: Layer.Group, data: DataSnapshot) {
         for (child in LayoutEngine.arrange(group)) drawLayer(canvas, child, data)
+    }
+
+    /**
+     * A flip clock card turning over. Underneath: the new top half and the old bottom half.
+     * First the old top half folds down to the hinge (squashed toward the middle), then the new
+     * bottom half unfolds from the hinge. A shadow deepens on whichever half is folding.
+     */
+    private fun drawFlip(canvas: Canvas, group: Layer.Group, data: DataSnapshot, old: DataSnapshot, p: Float) {
+        val w = group.frame.width
+        val h = group.frame.height
+        val hinge = h / 2f
+        fun half(top: Boolean, d: DataSnapshot, squash: Float = 1f, shade: Float = 0f) {
+            val save = if (shade > 0f) canvas.saveLayer(0f, if (top) 0f else hinge, w, if (top) hinge else h, null) else canvas.save()
+            if (top) canvas.clipRect(0f, 0f, w, hinge) else canvas.clipRect(0f, hinge, w, h)
+            if (squash < 1f) canvas.scale(1f, squash.coerceAtLeast(0.001f), 0f, hinge)
+            drawChildren(canvas, group, d)
+            if (shade > 0f) {
+                shadePaint.color = android.graphics.Color.argb((shade.coerceIn(0f, 1f) * 255).toInt(), 0, 0, 0)
+                canvas.drawRect(0f, if (top) 0f else hinge, w, if (top) hinge else h, shadePaint)
+            }
+            canvas.restoreToCount(save)
+        }
+        half(top = true, d = data, shade = if (p < 0.5f) 0.25f * (1f - p * 2f) else 0f)
+        half(top = false, d = old, shade = if (p >= 0.5f) 0.2f * (p - 0.5f) * 2f else 0f)
+        if (p < 0.5f) {
+            val k = 1f - p * 2f
+            if (k > 0f) half(top = true, d = old, squash = k, shade = 0.35f * (1f - k))
+        } else {
+            val k = (p - 0.5f) * 2f
+            if (k > 0f) half(top = false, d = data, squash = k, shade = 0.3f * (1f - k))
+        }
     }
 
     private fun BlendMode.toXfermode(): PorterDuffXfermode? = when (this) {

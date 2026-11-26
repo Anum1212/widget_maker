@@ -61,6 +61,7 @@ object Templates {
         Template("musicbar", "Music bar", "Song, artist and controls in a pill", 4, 1, ::musicBar),
         Template("weathercard", "Weather card", "Icon that follows the sky, city, high/low and a little scene", 4, 2, ::weatherCard),
         Template("yourday", "Your day", "Date, weather, next event and the month, with a tap for each", 4, 2, ::yourDay),
+        Template("flipclock", "Flip clock", "Hours and minutes on cards that flip over as time passes", 4, 2, ::flipClock),
         Template("blank", "Blank", "Start from an empty canvas", 4, 2, ::blank),
     )
 
@@ -184,6 +185,20 @@ object Templates {
         val play = el("playpause").resizedTo(Frame(228f, 16f, 48f, 48f))
         val next = el("next").resizedTo(Frame(278f, 22f, 36f, 36f))
         return WidgetProject(id = newId(), name = "Music bar", height = 80f, gridRows = 1, layers = listOf(pill, art, song, artist, prev, play, next))
+    }
+
+    /** Two flip cards on an olive slab: hours and minutes turn over as the time changes. */
+    fun flipClock(): WidgetProject {
+        val slab = Layer.Shape(
+            id = newId(), name = "Slab", frame = Frame(4f, 8f, 312f, 144f), shape = ShapeSpec.Rectangle(CornerRadii.all(22f)),
+            fill = Fill.Solid(Argb.hex(0xFF7A8436)), shadows = listOf(Shadow(Argb.hex(0x40000000), 0f, 4f, 12f)),
+        )
+        fun card(name: String, part: ClockPart, pattern: String, x: Float) =
+            Elements.flipCard(name, ClockParts.ref(part, pattern), size = 130f).let { it.withBase(frame = it.frame.copy(x = x, y = 11.75f)) }
+        return WidgetProject(
+            id = newId(), name = "Flip clock",
+            layers = listOf(slab, card("Hours", ClockPart.Hour, "HH", 14f), card("Minutes", ClockPart.Minute, "mm", 176f)),
+        )
     }
 
     fun blank() = WidgetProject(id = newId(), name = "Blank widget")

@@ -122,6 +122,32 @@ object Elements {
         )
     }
 
+
+    /**
+     * A flip-clock card: a rounded card, the value, a hinge line and two side clips. It flips over
+     * whenever its value changes ([Layer.Group.flip]). Change the text's chip to flip anything.
+     */
+    fun flipCard(
+        name: String, ref: DataRef, size: Float = 120f,
+        card: Argb = Argb.hex(0xFFF2F2D8), ink: Argb = Argb.hex(0xFF6E7A2C), hinge: Argb = Argb.hex(0xFF6E7A2C),
+    ): Layer.Group {
+        val h = size * 1.05f
+        val digits = Layer.Text(
+            id = newId(), name = name, frame = Frame(0f, 0f, size, h), content = listOf(TextSegment.Chip(ref)),
+            style = TextStyleSpec(size = size * 0.72f, weight = 800, fill = Fill.Solid(ink), autoFit = true, minSize = 8f, letterSpacing = -0.02f),
+        )
+        val clip = Argb.hex(0xFFD6D9A8)
+        return Layer.Group(
+            id = newId(), name = "$name card", frame = Frame(0f, 0f, size, h), flip = true,
+            children = listOf(
+                Layer.Shape(id = newId(), name = "Card", frame = Frame(0f, 0f, size, h), shape = ShapeSpec.Rectangle(CornerRadii.all(size * 0.12f)), fill = Fill.Solid(card)),
+                digits,
+                Layer.Shape(id = newId(), name = "Hinge", frame = Frame(0f, h / 2f - 1f, size, 2f), shape = ShapeSpec.Rectangle(), fill = Fill.Solid(hinge)),
+                Layer.Shape(id = newId(), name = "Left clip", frame = Frame(0f, h / 2f - size * 0.07f, size * 0.06f, size * 0.14f), shape = ShapeSpec.Rectangle(CornerRadii.all(2f)), fill = Fill.Solid(clip)),
+                Layer.Shape(id = newId(), name = "Right clip", frame = Frame(size * 0.94f, h / 2f - size * 0.07f, size * 0.06f, size * 0.14f), shape = ShapeSpec.Rectangle(CornerRadii.all(2f)), fill = Fill.Solid(clip)),
+            ),
+        )
+    }
     /** The cover of the song that's playing (a music note while nothing plays). */
     fun albumArt(size: Float = 96f, round: Boolean = false) = Layer.Image(
         id = newId(), name = "Album art", frame = Frame(0f, 0f, size, size), live = LiveImage.AlbumArt,
@@ -275,6 +301,10 @@ object Elements {
         add(Element("qs_dark", "Dark theme", ElementCategory.System) { quickTile("Dark theme", "contrast", DeviceField.DarkMode, SystemTarget.Display) })
 
         // Clock face: drop several and they line up, because each is a 140×140 dial centered on the canvas.
+        // Flip clock cards: each turns over when its value changes.
+        add(Element("flip_hours", "Flip hours", ElementCategory.Clock) { flipCard("Hours", ClockParts.ref(ClockPart.Hour, "HH")) })
+        add(Element("flip_minutes", "Flip minutes", ElementCategory.Clock) { flipCard("Minutes", ClockParts.ref(ClockPart.Minute, "mm")) })
+        add(Element("flip_day", "Flip day", ElementCategory.Clock) { flipCard("Day", ClockParts.ref(ClockPart.Day, "d")) })
         add(Element("hand_hour", "Hour hand", ElementCategory.Clock) { hand(ClockHand.Hour) })
         add(Element("hand_minute", "Minute hand", ElementCategory.Clock) { hand(ClockHand.Minute) })
         add(Element("hand_second", "Second hand", ElementCategory.Clock) { hand(ClockHand.Second) })

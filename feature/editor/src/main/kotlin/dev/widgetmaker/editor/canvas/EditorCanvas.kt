@@ -18,6 +18,7 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -137,6 +138,8 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
     val focus = remember { FocusRequester() }
 
     val project = state.project
+    val flipRequests by vm.flipPreview.collectAsState()
+    val flips = rememberFlips(project, data, flipRequests)
     val pad = 20f
     val fitPpu = if (size.width == 0) 1f else
         min((size.width - pad * 4) / project.width, (size.height - pad * 4) / project.height).coerceAtLeast(0.1f)
@@ -385,7 +388,7 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
                 val n = c.nativeCanvas
                 val save = n.save()
                 n.translate(vp.origin.x, vp.origin.y)
-                renderer.draw(n, project, vp.ppu, data)
+                renderer.draw(n, project, vp.ppu, data, flips = flips)
                 n.restoreToCount(save)
             }
             // Widget bounds.

@@ -271,6 +271,7 @@ private fun GroupPanel(group: Layer.Group, tab: GroupTab, state: EditorState, vm
     when (tab) {
         GroupTab.Layout -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ClockHandPicker(group, vm)
+            FlipPicker(group, vm)
             val options = listOf<Pair<String, GroupLayout>>("Freeform" to GroupLayout.Freeform, "Auto-Row" to GroupLayout.AutoRow(), "Auto-Column" to GroupLayout.AutoColumn())
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 options.forEach { (name, l) ->

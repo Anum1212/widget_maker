@@ -104,6 +104,11 @@ class EditorViewModel(
     private val _state = MutableStateFlow(EditorState(Templates.starter()))
     val state: StateFlow<EditorState> = _state.asStateFlow()
 
+    private val _flipPreview = MutableStateFlow(0)
+    /** Goes up by one each time the user asks to see the flip cards turn. */
+    val flipPreview: StateFlow<Int> = _flipPreview.asStateFlow()
+    fun previewFlip() { _flipPreview.value++ }
+
     val data: StateFlow<DataSnapshot> = (liveData ?: flowOf<DataSnapshot>(initialData))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialData)
 

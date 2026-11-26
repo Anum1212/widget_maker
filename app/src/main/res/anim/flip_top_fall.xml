@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The old top half of a flip card folds down onto the hinge (the bottom edge of this view). -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fillEnabled="true"
+    android:fillBefore="true"
+    android:fillAfter="true"
+    android:interpolator="@android:anim/accelerate_interpolator"
+    android:shareInterpolator="true">
+    <scale
+        android:duration="300"
+        android:fromXScale="1"
+        android:toXScale="1"
+        android:fromYScale="1"
+        android:toYScale="0"
+        android:pivotX="50%"
+        android:pivotY="100%" />
+</set>

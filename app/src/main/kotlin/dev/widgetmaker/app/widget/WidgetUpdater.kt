@@ -16,6 +16,7 @@ import dev.widgetmaker.app.data.ProjectLibraryImpl
 import dev.widgetmaker.app.providers.DeviceData
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.DataUsage
+import dev.widgetmaker.model.Flips
 import dev.widgetmaker.model.ScaleMode
 import dev.widgetmaker.model.TapAction
 import dev.widgetmaker.model.TapTargets
@@ -23,6 +24,7 @@ import dev.widgetmaker.model.Templates
 import dev.widgetmaker.model.WidgetProject
 import dev.widgetmaker.render.BitmapRenderer
 import dev.widgetmaker.render.FileRenderAssets
+import dev.widgetmaker.render.FlipFrame
 import dev.widgetmaker.render.WidgetRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +48,15 @@ object WidgetUpdater {
     private val mutex = Mutex()
     private val lastSignature = mutableMapOf<Int, Any>()
     const val MAX_TAP_SLOTS = 12
+    /** Flip cards that can animate at once on the home screen (see widget_root.xml). */
+    const val MAX_FLIP_CARDS = 6
+
+    /** What each widget showed last, so a flip card can turn from its old face to the new one. */
+    private val lastShown = mutableMapOf<Int, Pair<WidgetProject, DataSnapshot>>()
+    private val flipTopIds = intArrayOf(R.id.flip_top_0, R.id.flip_top_1, R.id.flip_top_2, R.id.flip_top_3, R.id.flip_top_4, R.id.flip_top_5)
+    private val flipTopImgIds = intArrayOf(R.id.flip_top_img_0, R.id.flip_top_img_1, R.id.flip_top_img_2, R.id.flip_top_img_3, R.id.flip_top_img_4, R.id.flip_top_img_5)
+    private val flipBottomIds = intArrayOf(R.id.flip_bottom_0, R.id.flip_bottom_1, R.id.flip_bottom_2, R.id.flip_bottom_3, R.id.flip_bottom_4, R.id.flip_bottom_5)
+    private val flipBottomImgIds = intArrayOf(R.id.flip_bottom_img_0, R.id.flip_bottom_img_1, R.id.flip_bottom_img_2, R.id.flip_bottom_img_3, R.id.flip_bottom_img_4, R.id.flip_bottom_img_5)
 
     private val slotIds = intArrayOf(
         R.id.tap_slot_0, R.id.tap_slot_1, R.id.tap_slot_2, R.id.tap_slot_3, R.id.tap_slot_4, R.id.tap_slot_5,
@@ -65,7 +76,10 @@ object WidgetUpdater {
         if (ids.isNotEmpty()) scope.launch { update(context, ids, force) }
     }
 
-    fun forget(id: Int) = synchronized(lastSignature) { lastSignature.remove(id) }
+    fun forget(id: Int) {
+        synchronized(lastSignature) { lastSignature.remove(id) }
+        synchronized(lastShown) { lastShown.remove(id) }
+    }
 
     suspend fun update(context: Context, ids: IntArray, force: Boolean) = mutex.withLock {
         val app = context.applicationContext
@@ -88,7 +102,13 @@ object WidgetUpdater {
             val mode = WidgetSettings.scaleMode(app, id)
             val signature = listOf(values, sizes, mode, (data as? dev.widgetmaker.app.providers.DeviceSnapshot)?.media?.artKey)
             if (!force && synchronized(lastSignature) { lastSignature[id] } == signature) continue
-            val views = build(app, id, project, data, renderer, mode, sizes)
+            // Flip cards whose data changed since the last draw turn over (not after edits or resizes).
+            val memory = FlipMemory(app)
+            val prev = synchronized(lastShown) { lastShown[id] }?.takeIf { it.first == project }?.second ?: memory.recall(id, project, data)
+            val flipping = if (!force && prev != null) Flips.changed(project, prev, data) else emptySet()
+            val views = build(app, id, project, data, renderer, mode, sizes, prev, flipping)
+            synchronized(lastShown) { lastShown[id] = project to data }
+            memory.remember(id, project, data)
             mgr.updateAppWidget(id, views)
             synchronized(lastSignature) { lastSignature[id] = signature }
         }
@@ -118,20 +138,50 @@ object WidgetUpdater {
     private fun build(
         context: Context, id: Int, project: WidgetProject, data: DataSnapshot,
         renderer: WidgetRenderer, mode: ScaleMode, sizes: List<SizeF>,
+        old: DataSnapshot? = null, flipping: Set<String> = emptySet(),
     ): RemoteViews {
         val density = context.resources.displayMetrics.density
         // RemoteViews limit: about 1.5× the screen in bitmap memory, across all variants together.
         val dm = context.resources.displayMetrics
         val budget = ((dm.widthPixels.toLong() * dm.heightPixels * 1.2) / sizes.size).toInt().coerceIn(200_000, 1_200_000)
         val targets = TapTargets.collect(project, data).take(MAX_TAP_SLOTS)
+        // Cards that turn over this time. Turned (rotated) cards just change, as they can't fold straight.
+        val cards = if (old == null || flipping.isEmpty()) emptyList()
+        else Flips.cards(project, data).filter { it.group.id in flipping && it.upright }.take(MAX_FLIP_CARDS)
+        // Under the animation the widget shows each card halfway: new top half, old bottom half.
+        val halfway = if (old == null) emptyMap() else cards.associate { it.group.id to FlipFrame(old, 0.5f) }
 
         fun variant(size: SizeF): RemoteViews {
             val w = (size.width * density).roundToInt().coerceAtLeast(1)
             val h = (size.height * density).roundToInt().coerceAtLeast(1)
-            val r = BitmapRenderer.render(project, w, h, data, renderer, mode, maxPixels = budget)
+            val r = BitmapRenderer.render(project, w, h, data, renderer, mode, maxPixels = budget, flips = halfway)
             return RemoteViews(context.packageName, R.layout.widget_root).apply {
                 setImageViewBitmap(R.id.widget_image, r.bitmap)
                 setOnClickPendingIntent(R.id.widget_root, openEditor(context, id, project.id))
+                // Flip cards: the old top half falls, then the new bottom half rises over the halfway image.
+                val pxPerUnit = r.placement.scale * r.bitmap.width / w
+                for (i in 0 until MAX_FLIP_CARDS) {
+                    val c = cards.getOrNull(i)
+                    if (c == null || old == null) {
+                        setViewVisibility(flipTopIds[i], android.view.View.GONE)
+                        setViewVisibility(flipBottomIds[i], android.view.View.GONE)
+                        continue
+                    }
+                    val box = r.placement.map(c.bounds)
+                    val hinge = r.placement.map(dev.widgetmaker.model.geometry.Rect(0f, c.hingeY, 0f, c.hingeY)).top.roundToInt().coerceIn(0, h)
+                    val left = box.left.roundToInt().coerceIn(0, w)
+                    val right = (w - box.right.roundToInt()).coerceIn(0, w)
+                    setViewPadding(flipTopIds[i], left, box.top.roundToInt().coerceIn(0, h), right, h - hinge)
+                    setViewPadding(flipBottomIds[i], left, hinge, right, (h - box.bottom.roundToInt()).coerceIn(0, h))
+                    setImageViewBitmap(flipTopImgIds[i], BitmapRenderer.flipHalf(c, old, pxPerUnit, top = true, renderer))
+                    setImageViewBitmap(flipBottomImgIds[i], BitmapRenderer.flipHalf(c, data, pxPerUnit, top = false, renderer))
+                    for (flipper in intArrayOf(flipTopIds[i], flipBottomIds[i])) {
+                        setViewVisibility(flipper, android.view.View.VISIBLE)
+                        // Showing the empty child first makes the next switch animate, even on a fresh view.
+                        setDisplayedChild(flipper, 0)
+                        setDisplayedChild(flipper, 1)
+                    }
+                }
                 for (i in 0 until MAX_TAP_SLOTS) {
                     val t = targets.getOrNull(i)
                     val pi = t?.let { pendingFor(context, id, i, it.action, project.id) }
