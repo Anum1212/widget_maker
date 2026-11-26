@@ -50,6 +50,10 @@ sealed interface ShapeSpec {
     /** Organic blob. The same [seed] always gives the same outline. */
     @Serializable @SerialName("blob")
     data class Blob(val seed: Int = 1, val lobes: Int = 6, val wobble: Float = 0.25f) : ShapeSpec
+
+    /** A scalloped "cookie" circle, as in Material 3 Expressive. [bumps] scallops, [depth] as a fraction of the radius. */
+    @Serializable @SerialName("cookie")
+    data class Cookie(val bumps: Int = 9, val depth: Float = 0.08f) : ShapeSpec
 }
 
 @Serializable

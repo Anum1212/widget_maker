@@ -96,7 +96,11 @@ fun BottomPanel(state: EditorState, vm: EditorViewModel, maxHeight: Dp, modifier
                 Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline))
             }
             val layer = state.selected
-            if (layer == null) AddPanel(vm) else LayerPanel(layer, state, vm, maxHeight)
+            when {
+                state.isMulti -> MultiPanel(state, vm)
+                layer == null -> AddPanel(vm)
+                else -> LayerPanel(layer, state, vm, maxHeight)
+            }
         }
     }
 }
@@ -109,6 +113,8 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
         is Layer.Group -> GroupTab.entries.map { it.label }
         is Layer.Image -> ImageTab.entries.map { it.label }
         is Layer.Progress -> ProgressTab.entries.map { it.label }
+        is Layer.Icon -> IconTab.entries.map { it.label }
+        is Layer.MonthGrid -> MonthTab.entries.map { it.label }
     }
     val kind = layer::class.simpleName ?: "Layer"
     val tabIndex = (state.panelTabs[kind] ?: 0).coerceIn(0, tabs.lastIndex)
@@ -154,6 +160,8 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
             is Layer.Group -> GroupPanel(layer, GroupTab.entries[tabIndex], state, vm)
             is Layer.Image -> ImagePanel(layer, ImageTab.entries[tabIndex], state, vm)
             is Layer.Progress -> ProgressPanel(layer, ProgressTab.entries[tabIndex], state, vm)
+            is Layer.Icon -> IconPanel(layer, IconTab.entries[tabIndex], state, vm)
+            is Layer.MonthGrid -> MonthPanel(layer, MonthTab.entries[tabIndex], state, vm)
         }
     }
 }
@@ -163,7 +171,20 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
 @Composable
 private fun AddPanel(vm: EditorViewModel) {
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::importImage) }
-    Text("Add to widget", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
+    var category by rememberSaveable { mutableStateOf<String?>(null) } // null = Basics
+    Text("Add to widget", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+        item {
+            FilterChip(selected = category == null, onClick = { category = null }, label = { Text("Basics") }, shape = CircleShape)
+        }
+        items(dev.widgetmaker.model.ElementCategory.entries) { c ->
+            FilterChip(selected = category == c.name, onClick = { category = c.name }, label = { Text(c.label) }, shape = CircleShape)
+        }
+    }
+    category?.let { name ->
+        ElementRow(dev.widgetmaker.model.ElementCategory.valueOf(name), vm)
+        return
+    }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             ThumbnailTile("Text", false, { vm.addText() }) {
@@ -249,6 +270,7 @@ private fun GroupPanel(group: Layer.Group, tab: GroupTab, state: EditorState, vm
     fun edit(k: String?, f: (Layer.Group) -> Layer.Group) = vm.editSelected(k) { f(it as Layer.Group) }
     when (tab) {
         GroupTab.Layout -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ClockHandPicker(group, vm)
             val options = listOf<Pair<String, GroupLayout>>("Freeform" to GroupLayout.Freeform, "Auto-Row" to GroupLayout.AutoRow(), "Auto-Column" to GroupLayout.AutoColumn())
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 options.forEach { (name, l) ->

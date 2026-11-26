@@ -150,10 +150,103 @@ portrait and landscape variants, and media-key taps with a real player.
 **Verified on the emulator:** migration, gallery, templates, export to Downloads, import back
 (photo included), and two widgets showing different designs.
 
-## Milestone 6: Polish
+## ✅ Milestone 6: Polish
 
-- Multi-select and marquee selection, align and distribute.
-- Step counting (daily steps chip; needs activity recognition and a midnight baseline).
-- Keyboard nudging, zoom and pan of the canvas, rulers.
-- Accessibility pass (TalkBack labels for layers, minimum touch targets), and a performance
-  pass with path and shader caching per layer revision.
+- **Multi-select:**
+  - Long-press a layer (or a row in the layer drawer) to add it or remove it.
+  - Drag on empty canvas to marquee-select top-level layers.
+  - Only siblings can be selected together.
+  - Dragging any selected layer moves them all, snapping as one box.
+  - The multi-layer panel has:
+    - align left, center, right, top, middle or bottom (`Arrange.align`; a single layer
+      aligns to its group or the widget),
+    - space evenly across or down (`Arrange.distribute`, needs 3 or more),
+    - Make Freeform Group, which keeps stacking order and positions,
+    - Combine shapes (merge, cut out, overlap or exclude into the bottom-most shape),
+    - Duplicate and Delete.
+- **Canvas zoom and pan:** two fingers on empty space (or on an unselected area) zoom
+  (50–800%) around the pinch point and pan. Two fingers on the selected layer still scale and
+  rotate it. Double-tap empty space or tap the "150% · Reset" chip to reset.
+- **Rulers** along the top and left, in design units. The tick spacing adapts to the zoom,
+  the widget's extent is shaded, and the selection's extent is highlighted. Toggle them from
+  the background menu.
+- **Keyboard:** arrows nudge 1 unit (Shift: 10). Delete removes, Esc deselects,
+  Ctrl+Z / Ctrl+Y undo and redo, Ctrl+D duplicates, Ctrl+A selects all, Ctrl+G groups,
+  and Ctrl + / − / 0 zoom. Nudges merge into one undo step.
+- **Steps today** chip (`DataRef.Steps`) from the hardware step counter. Its baseline
+  survives midnight (counted from the last reading before it) and reboots (carried over). It
+  asks for the activity-recognition permission from the chip sheet, and works in rules and
+  progress bars (0–10,000 by default). Widgets that show steps take a fresh reading on each
+  redraw.
+- **Accessibility:**
+  - The canvas has a TalkBack description ("Widget canvas, 5 layers. Selected: Clock.") and
+    actions: select next or previous layer, move left/right/up/down, delete, deselect, reset zoom.
+  - Picker tiles announce their name and selected state.
+  - Layer drawer rows offer "Add to selection" as a long-press action and report their state.
+  - Visibility and lock toggles have 48dp touch targets.
+- **Performance:** each renderer caches shape outlines (boolean ops included), gradient
+  shaders and auto-fit font sizes, keyed by the immutable model values (`RenderCache`). An edit
+  produces a new key, so nothing goes stale. The editor and the widget each own their
+  renderer, so cached Paths and Shaders never cross threads.
+
+**Verified on the emulator:** marquee selection, long-press to remove from the selection,
+align to the top, arrow-key nudging, undo, and rulers. **Not verified:** two-finger canvas
+zoom (the emulator's `input` tool can't do multi-touch), the step counter (no hardware
+sensor), and a TalkBack session.
+
+## ✅ Element library (after Milestone 6)
+
+Designs like stacked, tower and hybrid clocks, music players, calendars, bento quick
+settings and analog faces are now built from small independent elements (`Elements`,
+8 categories, over 70 elements, each previewed live in the Add panel):
+
+- **Time parts:** hour, minutes, seconds, AM/PM, colon, plus combined clocks. **Date parts:**
+  weekday, day, month, year, full date. Each part's chip sheet lists only that part's
+  formats (`ClockParts`):
+  - Hour: 12/24-hour, padded, or a single digit (12h or 24h).
+  - Minutes and seconds: padded, unpadded, or a single digit.
+  - AM/PM: AM, am, A, a.
+  - Weekday: full, short, two letters, first letter, capitals, or a number.
+  - Day: number, 2 digits, 26th, a single digit, day of the year, or week of the year.
+  - Month: full, short, first letter, capitals, number, or 2 digits.
+  - Year: 2026 or 26.
+  These use pattern prefixes in `DataFormat` (`ord:`, `initial:`, `two:`, `upper:`, `lower:`,
+  `digit:`), so they work in any text.
+- **Music:**
+  - Play, pause, play/pause (swaps its icon while playing), back, next, volume up and down,
+    and mute buttons.
+  - Song, artist, album, song time, song length, and a song progress bar (new `MediaField`s).
+- **Quick settings tiles** for Wi-Fi, Bluetooth, mobile data, flashlight, Do Not Disturb,
+  sound, airplane mode, auto-rotate, location, alarm, battery saver and dark theme. They
+  turn red while the setting is on (new `DataRef.Device`, read without runtime
+  permissions). A tap opens the system panel or settings screen (`TapAction.OpenSystem`),
+  and the flashlight toggles directly (`TapAction.Flashlight`).
+- **Clock face:** hour, minute and second hands are groups that turn with the time
+  (`Layer.Group.spin`). Add hour dots, minute dots, 12·3·6·9 and a round face. They're all
+  140×140, so they line up when dropped.
+- **Icons:** 25 vector icons (`Layer.Icon`, `IconSet`) that take any fill or gradient.
+- **Four new templates built from elements:** Hex analog, Bento quick settings, Stacked
+  clock, and Music bar.
+
+**Weather and calendar cards** (added next):
+
+- **Weather:** a weather icon that switches between sun, sun behind a cloud, cloud, rain,
+  storm, snow and fog to match the sky. It's one group, with each picture shown by a rule.
+  Also a sun, temperature, conditions, city and high/low. New weather fields: `Sky` (one of
+  7 kinds, read from the conditions text by `Sky.from`) and `City` (typed in, or the
+  `location` a weather app sends).
+- **Calendar:**
+  - A month calendar (`Layer.MonthGrid`) with today circled; weeks start on Sunday or Monday.
+  - A year title, a "21 Thu May" date stack, event title, event time (12h, or the new 24h
+    `StartTime24`) and "in 20 min".
+  - An event pill. Tapping it opens the calendar app (`SystemTarget.CalendarApp`).
+- **Cookie shape:** a scalloped circle (`ShapeSpec.Cookie`), used for the sun and also
+  available as a mask.
+- 5 new icons: cloud, drop, bolt, snow and moon (30 in all).
+- **Two new templates:**
+  - Weather card: the hills turn grey when it rains.
+  - Your day: the date, weather, next event and this month at a glance.
+
+**Not available:** album art (Android doesn't share it as text data), Bluetooth on/off
+state (needs the Nearby devices permission), and a second hand that ticks on the home
+screen (widgets redraw once a minute).

@@ -51,6 +51,7 @@ internal val MaskChoices: List<Pair<String, ShapeSpec?>> = listOf(
     "Star" to ShapeSpec.Star(5, 0.5f, 2f),
     "Arch" to ShapeSpec.Arch(),
     "Blob" to ShapeSpec.Blob(seed = 3),
+    "Cookie" to ShapeSpec.Cookie(),
 )
 
 /** Thumbnail row of shapes for "Fit Inside Shape". */
@@ -109,6 +110,7 @@ private val ProgressSources = listOf<DataRef>(
     DataRef.Battery(BatteryField.Percent),
     DataRef.Weather(WeatherField.Temperature),
     DataRef.Weather(WeatherField.High),
+    DataRef.Steps,
 )
 
 @Composable
@@ -118,10 +120,13 @@ fun ProgressPanel(layer: Layer.Progress, tab: ProgressTab, state: EditorState, v
         ProgressTab.Data -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Fills with", style = MaterialTheme.typography.labelLarge)
             Segmented(ProgressSources.map { it to it.label }, layer.source) { src ->
-                edit(null) { it.copy(source = src, min = if (src is DataRef.Battery) 0f else -10f, max = if (src is DataRef.Battery) 100f else 40f) }
+                edit(null) {
+                    val (lo, hi) = when (src) { is DataRef.Battery -> 0f to 100f; DataRef.Steps -> 0f to 10000f; else -> -10f to 40f }
+                    it.copy(source = src, min = lo, max = hi)
+                }
             }
             LabeledSlider("Empty at", layer.min, -50f..100f, { v -> edit("min") { it.copy(min = v.coerceAtMost(it.max - 1f)) } })
-            LabeledSlider("Full at", layer.max, -40f..150f, { v -> edit("max") { it.copy(max = v.coerceAtLeast(it.min + 1f)) } })
+            LabeledSlider("Full at", layer.max, -40f..(if (layer.source == DataRef.Steps) 30000f else 150f), { v -> edit("max") { it.copy(max = v.coerceAtLeast(it.min + 1f)) } })
         }
         ProgressTab.Style -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Segmented(listOf(false to "Bar", true to "Ring"), layer.style is ProgressStyle.Ring) { ring ->

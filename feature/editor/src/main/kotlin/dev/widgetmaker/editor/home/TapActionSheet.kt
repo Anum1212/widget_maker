@@ -23,6 +23,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -57,6 +62,7 @@ import dev.widgetmaker.editor.EditorViewModel
 import dev.widgetmaker.model.Layer
 import dev.widgetmaker.model.MediaCommand
 import dev.widgetmaker.model.TapAction
+import dev.widgetmaker.model.SystemTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -71,8 +77,13 @@ fun TapAction?.describe(appLabel: (String) -> String = { it }): String = when (t
         MediaCommand.PlayPause -> "Play / pause"
         MediaCommand.Next -> "Next song"
         MediaCommand.Previous -> "Previous song"
+        MediaCommand.VolumeUp -> "Volume up"
+        MediaCommand.VolumeDown -> "Volume down"
+        MediaCommand.Mute -> "Mute / unmute"
     }
     TapAction.OpenEditor -> "Opens Widget Studio"
+    is TapAction.OpenSystem -> "Opens ${target.label}"
+    TapAction.Flashlight -> "Flashlight on / off"
 }
 
 /** "When tapped on the home screen…" picker for one layer. */
@@ -80,11 +91,23 @@ fun TapAction?.describe(appLabel: (String) -> String = { it }): String = when (t
 @Composable
 fun TapActionSheet(layer: Layer, vm: EditorViewModel, onDismiss: () -> Unit) {
     var pickingApp by remember { mutableStateOf(false) }
+    var pickingSystem by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     fun set(a: TapAction?) = vm.setTapAction(a)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (pickingSystem) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { pickingSystem = false }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                    Text("Open a phone setting", style = MaterialTheme.typography.titleMedium)
+                }
+                Text("Android lets apps open these screens, not switch them directly.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SystemTarget.entries.forEach { t ->
+                    Option(Icons.Rounded.Settings, t.label, null, layer.tapAction == TapAction.OpenSystem(t)) { set(TapAction.OpenSystem(t)); pickingSystem = false }
+                }
+                return@Column
+            }
             if (pickingApp) {
                 AppPicker(onBack = { pickingApp = false }, onPick = { set(TapAction.LaunchApp(it)); pickingApp = false })
                 return@Column
@@ -117,6 +140,15 @@ fun TapActionSheet(layer: Layer, vm: EditorViewModel, onDismiss: () -> Unit) {
                     label = { Text("Switch name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(start = 48.dp),
                 )
             }
+            Option(Icons.Rounded.VolumeUp, "Volume up", null, current == TapAction.Media(MediaCommand.VolumeUp)) { set(TapAction.Media(MediaCommand.VolumeUp)) }
+            Option(Icons.Rounded.VolumeDown, "Volume down", null, current == TapAction.Media(MediaCommand.VolumeDown)) { set(TapAction.Media(MediaCommand.VolumeDown)) }
+            Option(Icons.Rounded.VolumeOff, "Mute / unmute", null, current == TapAction.Media(MediaCommand.Mute)) { set(TapAction.Media(MediaCommand.Mute)) }
+            Option(Icons.Rounded.FlashlightOn, "Flashlight on / off", null, current == TapAction.Flashlight) { set(TapAction.Flashlight) }
+            Option(
+                Icons.Rounded.Settings, "Open a phone setting",
+                (current as? TapAction.OpenSystem)?.target?.label ?: "Wi-Fi, Bluetooth, volume…",
+                current is TapAction.OpenSystem,
+            ) { pickingSystem = true }
             Option(Icons.Rounded.Edit, "Open Widget Studio", null, current == TapAction.OpenEditor) { set(TapAction.OpenEditor) }
         }
     }

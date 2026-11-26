@@ -91,6 +91,8 @@ private fun DataRef.kind(): ValueKind = when (this) {
     is DataRef.Calendar -> if (field == CalendarField.MinutesUntil) ValueKind.Number else ValueKind.Text
     is DataRef.WidgetState -> ValueKind.Bool
     is DataRef.Date -> ValueKind.Text
+    DataRef.Steps -> ValueKind.Number
+    is DataRef.Device -> if (field == dev.widgetmaker.model.DeviceField.RingerMode) ValueKind.Text else ValueKind.Bool
 }
 
 /** The data a rule can react to, in the order the picker shows them. */
@@ -100,8 +102,14 @@ private val RuleData: List<DataRef> = listOf(
     DataRef.Time("HH:mm"),
     DataRef.Weather(WeatherField.Temperature),
     DataRef.Weather(WeatherField.Condition),
+    DataRef.Weather(WeatherField.Sky),
     DataRef.NowPlaying(MediaField.IsPlaying),
     DataRef.NowPlaying(MediaField.Title),
+    DataRef.Steps,
+    DataRef.Device(dev.widgetmaker.model.DeviceField.WifiOn),
+    DataRef.Device(dev.widgetmaker.model.DeviceField.DoNotDisturb),
+    DataRef.Device(dev.widgetmaker.model.DeviceField.RingerMode),
+    DataRef.Device(dev.widgetmaker.model.DeviceField.DarkMode),
     DataRef.Calendar(CalendarField.MinutesUntil),
     DataRef.Calendar(CalendarField.Title),
     DataRef.Date("EEEE"),
@@ -368,6 +376,7 @@ private fun unitFor(ref: DataRef) = when (ref) {
     is DataRef.Time -> "h"
     is DataRef.Weather -> "°"
     is DataRef.Calendar -> "min"
+    DataRef.Steps -> "steps"
     else -> ""
 }
 
@@ -437,6 +446,7 @@ private fun PreviewControl(ref: DataRef, override: DataValue?, live: DataSnapsho
                 is DataRef.Time -> 0f..23.99f to { v: Float -> "%02d:%02d".format(v.toInt(), ((v % 1f) * 60).toInt()) }
                 is DataRef.Weather -> -20f..45f to { v: Float -> "${v.roundToInt()}°" }
                 is DataRef.Calendar -> 0f..240f to { v: Float -> "${v.roundToInt()} min" }
+                DataRef.Steps -> 0f..20000f to { v: Float -> "%,d".format(v.roundToInt()) }
                 else -> 0f..100f to { v: Float -> v.roundToInt().toString() }
             }
             LabeledSlider(ref.ruleLabel, (current.number ?: 0.0).toFloat(), range, { v ->

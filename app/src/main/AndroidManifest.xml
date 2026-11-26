@@ -9,6 +9,12 @@
     <!-- "Next Event" chips. Asked for only when the user adds a calendar chip. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <!-- "Steps today" chip. Asked for only when the user adds it. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!-- Quick-settings tiles show whether Wi-Fi is on (install-time permission, no prompt). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
     <!-- Redraw after reboot, and exact minute ticks for clocks (user-granted on Android 12+). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />

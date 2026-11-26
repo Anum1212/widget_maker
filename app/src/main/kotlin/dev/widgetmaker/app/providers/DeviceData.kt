@@ -43,6 +43,8 @@ data class DeviceSnapshot(
     val media: MediaInfo? = null,
     val weather: WeatherInfo? = null,
     val event: EventInfo? = null,
+    val steps: Int? = null,
+    val device: Map<dev.widgetmaker.model.DeviceField, DataValue> = emptyMap(),
     val state: Map<String, Boolean> = emptyMap(),
 ) : DataSnapshot {
     override fun resolve(ref: DataRef): DataValue = when (ref) {
@@ -57,14 +59,26 @@ data class DeviceSnapshot(
             MediaField.Artist -> DataValue(media?.artist ?: "")
             MediaField.Album -> DataValue(media?.album ?: "")
             MediaField.IsPlaying -> (media?.playing == true).let { DataValue(if (it) "Playing" else "Paused", bool = it) }
+            MediaField.Position -> (media?.positionSec ?: 0L).let { DataValue(DataFormat.duration(it), number = it.toDouble()) }
+            MediaField.Duration -> (media?.durationSec ?: 0L).let { DataValue(DataFormat.duration(it), number = it.toDouble()) }
+            MediaField.Progress -> media?.takeIf { it.durationSec > 0 }?.let { m ->
+                val pct = (m.positionSec * 100.0 / m.durationSec).coerceIn(0.0, 100.0)
+                DataValue("${pct.toInt()}%", number = pct)
+            } ?: DataValue("0%", number = 0.0)
         }
         is DataRef.Weather -> {
             val w = weather
             when {
-                w == null -> if (ref.field == WeatherField.Condition) DataValue("No weather yet") else DataValue.Missing
+                w == null -> when (ref.field) {
+                    WeatherField.Condition -> DataValue("No weather yet")
+                    WeatherField.Sky -> DataValue(dev.widgetmaker.model.Sky.Clear.name)
+                    else -> DataValue.Missing
+                }
                 ref.field == WeatherField.Temperature -> DataFormat.temperature(w.tempC, ref.unit)
                 ref.field == WeatherField.High -> w.highC?.let { DataFormat.temperature(it, ref.unit) } ?: DataValue.Missing
                 ref.field == WeatherField.Low -> w.lowC?.let { DataFormat.temperature(it, ref.unit) } ?: DataValue.Missing
+                ref.field == WeatherField.Sky -> DataValue(dev.widgetmaker.model.Sky.from(w.condition).name)
+                ref.field == WeatherField.City -> DataValue(w.city.ifBlank { "—" })
                 else -> DataValue(w.condition.ifBlank { "—" })
             }
         }
@@ -75,12 +89,15 @@ data class DeviceSnapshot(
             } else when (ref.field) {
                 CalendarField.Title -> DataValue(e.title)
                 CalendarField.StartTime -> DataValue(if (e.allDay) "All day" else DataFormat.dateTime(e.start, "h:mm a"))
+                CalendarField.StartTime24 -> DataValue(if (e.allDay) "All day" else DataFormat.dateTime(e.start, "HH:mm"))
                 CalendarField.When -> DataValue(DataFormat.relative(time, e.start, e.allDay))
                 CalendarField.MinutesUntil -> java.time.Duration.between(time, e.start).toMinutes().coerceAtLeast(0)
                     .let { DataValue(it.toString(), number = it.toDouble()) }
             }
         }
         is DataRef.WidgetState -> (state[ref.key] ?: false).let { DataValue(if (it) "On" else "Off", bool = it) }
+        DataRef.Steps -> steps?.let { DataValue("%,d".format(it), number = it.toDouble()) } ?: DataValue("—")
+        is DataRef.Device -> device[ref.field] ?: DataValue("—")
     }
 }
 
@@ -92,6 +109,8 @@ class DeviceData private constructor(private val context: Context) : DataSources
     val media = MediaProvider(context)
     val weather = WeatherProvider(context)
     val calendar = CalendarProvider(context)
+    val steps = StepsProvider(context)
+    val deviceState = DeviceStateProvider(context)
 
     private val refreshTick = MutableStateFlow(0)
     private val _status = MutableStateFlow(computeStatus())
@@ -102,8 +121,8 @@ class DeviceData private constructor(private val context: Context) : DataSources
         refreshTick.value++
     }
 
-    override fun setManualWeather(tempC: Double, highC: Double?, lowC: Double?, condition: String) {
-        weather.save(WeatherInfo(tempC, highC, lowC, condition, System.currentTimeMillis(), "manual"))
+    override fun setManualWeather(tempC: Double, highC: Double?, lowC: Double?, condition: String, city: String) {
+        weather.save(WeatherInfo(tempC, highC, lowC, condition, System.currentTimeMillis(), "manual", city.trim()))
         _status.value = computeStatus()
         dev.widgetmaker.app.widget.StudioWidgetProvider.refreshAll(context)
     }
@@ -127,6 +146,11 @@ class DeviceData private constructor(private val context: Context) : DataSources
             DataSource.Media to if (media.hasAccess()) SourceStatus(true, "Connected") else SourceStatus(false, "Needs notification access to see what's playing"),
             DataSource.Weather to SourceStatus(w != null, weatherDetail),
             DataSource.Calendar to if (calendar.hasAccess()) SourceStatus(true, "Connected") else SourceStatus(false, "Needs calendar permission"),
+            DataSource.Steps to when {
+                !steps.available -> SourceStatus(false, "This phone has no step counter")
+                steps.hasAccess() -> SourceStatus(true, "Counting on this phone")
+                else -> SourceStatus(false, "Needs physical activity permission")
+            },
         )
     }
 
@@ -151,7 +175,7 @@ class DeviceData private constructor(private val context: Context) : DataSources
     /** A single reading, used by the widget host. */
     fun snapshot(state: Map<String, Boolean> = emptyMap()): DeviceSnapshot {
         val now = LocalDateTime.now()
-        return DeviceSnapshot(now, readBattery(), media.current(), weather.current(), calendar.next(now), state)
+        return DeviceSnapshot(now, readBattery(), media.current(), weather.current(), calendar.next(now), steps = steps.cached(), state = state, device = deviceState.read())
     }
 
     /** Live stream for the editor. It restarts on [refresh], so a newly granted permission takes effect. */
@@ -175,9 +199,8 @@ class DeviceData private constructor(private val context: Context) : DataSources
         // Re-query the calendar when it changes, and once a minute so "in 5 min" counts down.
         val minutes = clock.map { it.truncatedTo(ChronoUnit.MINUTES) }.distinctUntilChanged()
         val event = combine(calendar.changes(), minutes) { _, m -> calendar.next(m) }.distinctUntilChanged().flowOn(Dispatchers.IO)
-        combine(clock, battery, media.flow(), weather.flow(), event) { t, b, m, w, e ->
-            DeviceSnapshot(t, b, m, w, e) as DataSnapshot
-        }
+        val base = combine(clock, battery, media.flow(), weather.flow(), event) { t, b, m, w, e -> DeviceSnapshot(t, b, m, w, e, device = deviceState.read()) }
+        combine(base, steps.flow()) { s, n -> s.copy(steps = n) as DataSnapshot }
     }
 
     companion object {

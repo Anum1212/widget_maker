@@ -1,0 +1,124 @@
+package dev.widgetmaker.editor.panels
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.widgetmaker.editor.EditorState
+import dev.widgetmaker.editor.EditorViewModel
+import dev.widgetmaker.editor.LayerThumbnail
+import dev.widgetmaker.editor.ThumbBackdrop
+import dev.widgetmaker.model.ClockHand
+import dev.widgetmaker.model.ElementCategory
+import dev.widgetmaker.model.Elements
+import dev.widgetmaker.model.IconSet
+import dev.widgetmaker.model.Layer
+import dev.widgetmaker.model.geometry.Frame
+
+private val Hints = mapOf(
+    ElementCategory.Time to "Each part of the time is its own element. Tap one on the canvas, then its chip, to switch format (12/24-hour, 2 digits, a single digit…).",
+    ElementCategory.Date to "Weekday, day, month and year come in full, short and first-letter forms. Change them from the chip after adding.",
+    ElementCategory.Music to "Buttons control whichever app is playing. Play / pause swaps its icon while music plays.",
+    ElementCategory.System to "Tiles turn red while the setting is on, and open its settings when tapped.",
+    ElementCategory.Clock to "Drop the face, dots, numbers and hands. They're all the same size, so they line up in the middle.",
+    ElementCategory.Icons to "Plain icons. Give one a tap action with ☝ to make your own button.",
+)
+
+/** One category of ready-made elements, each previewed by the real renderer. */
+@Composable
+fun ElementRow(category: ElementCategory, vm: EditorViewModel) {
+    // Built once per category so the previews don't regenerate ids on every frame.
+    val items = remember(category) { Elements.inCategory(category).map { it to it.build() } }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(items, key = { it.first.key }) { (element, preview) ->
+            ThumbnailTile(element.label, false, { vm.addLayer(element.build()) }) {
+                Box(Modifier.fillMaxSize().background(ThumbBackdrop)) {
+                    LayerThumbnail(preview, Modifier.fillMaxSize(), padding = 0.14f)
+                }
+            }
+        }
+    }
+    Hints[category]?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+// ---- Icon layers ------------------------------------------------------------------------------
+
+enum class IconTab(val label: String) { Icon("Icon"), Color("Color"), Size("Size") }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun IconPanel(layer: Layer.Icon, tab: IconTab, state: EditorState, vm: EditorViewModel) {
+    when (tab) {
+        IconTab.Icon -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconSet.all.forEach { ic ->
+                ThumbnailTile(ic.label, ic.key == layer.icon, { vm.editSelected { (it as Layer.Icon).copy(icon = ic.key) } }, size = 52.dp) {
+                    Box(Modifier.fillMaxSize().background(ThumbBackdrop)) {
+                        LayerThumbnail(Layer.Icon(id = "i-${ic.key}", frame = Frame(0f, 0f, 24f, 24f), icon = ic.key), Modifier.fillMaxSize(), padding = 0.22f)
+                    }
+                }
+            }
+        }
+        IconTab.Color -> FillEditor(layer.fill) { f, k -> vm.editSelected("icon-$k") { (it as Layer.Icon).copy(fill = f) } }
+        IconTab.Size -> SizeTab(layer, state.project, vm)
+    }
+}
+
+// ---- Clock hands -----------------------------------------------------------------------------
+
+/** For groups: make the whole group turn like an hour, minute or second hand. */
+@Composable
+fun ClockHandPicker(group: Layer.Group, vm: EditorViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Turns like a clock hand", style = MaterialTheme.typography.labelLarge)
+            InfoTip("Clock hand", "The group spins around its center with the time. Draw the hand pointing up from the middle of the group.")
+        }
+        Segmented(
+            listOf<Pair<ClockHand?, String>>(null to "No", ClockHand.Hour to "Hour", ClockHand.Minute to "Minute", ClockHand.Second to "Second"),
+            group.spin,
+        ) { h -> vm.editSelected { (it as Layer.Group).copy(spin = h) } }
+    }
+}
+
+// ---- Month calendar --------------------------------------------------------------------------
+
+enum class MonthTab(val label: String) { Style("Style"), Colors("Colors"), Size("Size") }
+
+@Composable
+fun MonthPanel(layer: Layer.MonthGrid, tab: MonthTab, state: EditorState, vm: EditorViewModel) {
+    fun edit(k: String?, f: (Layer.MonthGrid) -> Layer.MonthGrid) = vm.editSelected(k) { f(it as Layer.MonthGrid) }
+    when (tab) {
+        MonthTab.Style -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Week starts on", style = MaterialTheme.typography.labelLarge)
+            Segmented(listOf(dev.widgetmaker.model.WeekStart.Sunday to "Sunday", dev.widgetmaker.model.WeekStart.Monday to "Monday"), layer.weekStart) { w -> edit(null) { it.copy(weekStart = w) } }
+            Segmented(listOf(true to "Show S M T W", false to "Days only"), layer.showHeader) { h -> edit(null) { it.copy(showHeader = h) } }
+            LabeledSlider("Text size", layer.textScale * 100f, 25f..85f, { v -> edit("tscale") { it.copy(textScale = v / 100f) } }, { "${it.toInt()}%" })
+            LabeledSlider("Weight", layer.weight.toFloat(), 100f..900f, { w -> edit("mweight") { it.copy(weight = (w / 100f).toInt() * 100) } })
+        }
+        MonthTab.Colors -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Days", style = MaterialTheme.typography.labelLarge)
+            SwatchRow(layer.textFill.primaryColor(), { c -> edit("mtext") { it.copy(textFill = dev.widgetmaker.model.Fill.Solid(c.toArgb32())) } })
+            Text("Weekday letters", style = MaterialTheme.typography.labelLarge)
+            SwatchRow(layer.headerFill.primaryColor(), { c -> edit("mhead") { it.copy(headerFill = dev.widgetmaker.model.Fill.Solid(c.toArgb32())) } })
+            Text("Today's circle", style = MaterialTheme.typography.labelLarge)
+            SwatchRow(layer.todayFill.primaryColor(), { c -> edit("mtoday") { it.copy(todayFill = dev.widgetmaker.model.Fill.Solid(c.toArgb32())) } })
+            Text("Today's number", style = MaterialTheme.typography.labelLarge)
+            SwatchRow(layer.todayTextFill.primaryColor(), { c -> edit("mtodaytext") { it.copy(todayTextFill = dev.widgetmaker.model.Fill.Solid(c.toArgb32())) } })
+        }
+        MonthTab.Size -> SizeTab(layer, state.project, vm)
+    }
+}

@@ -1,21 +1,33 @@
 package dev.widgetmaker.editor.canvas
 
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -27,9 +39,21 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -46,9 +70,11 @@ import dev.widgetmaker.editor.theme.StudioColors
 import dev.widgetmaker.model.Layer
 import dev.widgetmaker.model.geometry.Corner
 import dev.widgetmaker.model.geometry.Guide
+import dev.widgetmaker.model.geometry.Rect
 import dev.widgetmaker.model.geometry.Vec2
 import dev.widgetmaker.model.tree.LayerTree
 import dev.widgetmaker.model.tree.Placed
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -80,9 +106,23 @@ private fun Placed.contains(p: Vec2): Boolean {
     return l.x in 0f..layer.frame.width && l.y in 0f..layer.frame.height
 }
 
+private const val MIN_ZOOM = 0.5f
+private const val MAX_ZOOM = 8f
+
 /**
  * The live canvas. It renders the project with the shared [dev.widgetmaker.render.WidgetRenderer],
- * then draws the editor overlay (bounds, selection, handles, snap guides) on top.
+ * then draws the editor overlay (bounds, selection, handles, snap guides, marquee, rulers) on top.
+ *
+ * Gestures:
+ * - Tap a layer to select it; tap empty space to deselect; double-tap empty space to reset the zoom.
+ * - Long-press a layer to add it to (or remove it from) the selection.
+ * - Drag a selected layer to move the whole selection; drag on empty space to marquee-select.
+ * - Two fingers on a selected layer pinch and twist it. Two fingers elsewhere zoom and pan the canvas.
+ * Keyboard (hardware or emulator):
+ * - Arrows nudge 1 unit (Shift: 10). Delete removes. Esc deselects.
+ * - Ctrl+Z / Ctrl+Y undo and redo. Ctrl+D duplicates, Ctrl+A selects all, Ctrl+G groups.
+ * - Ctrl + / Ctrl − / Ctrl 0 zoom.
+ * TalkBack gets a description of the canvas plus actions (select next/previous, move, delete).
  */
 @Composable
 fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = Modifier) {
@@ -91,17 +131,32 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
     val haptics = LocalHapticFeedback.current
     val measurer = rememberTextMeasurer()
     var size by remember { mutableStateOf(IntSize.Zero) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var marquee by remember { mutableStateOf<Rect?>(null) }
+    val focus = remember { FocusRequester() }
 
     val project = state.project
     val pad = 20f
-    val vp = remember(size, project.width, project.height) {
-        if (size.width == 0) Viewport(1f, Offset.Zero) else {
-            val ppu = min((size.width - pad * 4) / project.width, (size.height - pad * 4) / project.height).coerceAtLeast(0.1f)
-            Viewport(ppu, Offset((size.width - project.width * ppu) / 2f, (size.height - project.height * ppu) / 2f))
-        }
-    }
+    val fitPpu = if (size.width == 0) 1f else
+        min((size.width - pad * 4) / project.width, (size.height - pad * 4) / project.height).coerceAtLeast(0.1f)
+    val ppu = fitPpu * zoom
+    val vp = Viewport(ppu, Offset((size.width - project.width * ppu) / 2f, (size.height - project.height * ppu) / 2f) + pan)
     val currentVp by rememberUpdatedState(vp)
     val currentState by rememberUpdatedState(state)
+
+    /** Zooms by [factor], keeping the design point under [anchor] (screen px) where it is. */
+    fun zoomAt(anchor: Offset, factor: Float) {
+        val p = currentVp.toCanvas(anchor)
+        val newZoom = (zoom * factor).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val newPpu = fitPpu * newZoom
+        val centered = Offset((size.width - project.width * newPpu) / 2f, (size.height - project.height * newPpu) / 2f)
+        zoom = newZoom
+        pan = anchor - Offset(p.x * newPpu, p.y * newPpu) - centered
+    }
+
+    fun resetZoom() { zoom = 1f; pan = Offset.Zero }
+    val currentZoomAt by rememberUpdatedState(::zoomAt)
 
     // A small haptic tick when a snap guide appears.
     val snapping = state.guides.isNotEmpty()
@@ -109,23 +164,79 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
 
     var lastTapId by remember { mutableStateOf<String?>(null) }
     var lastTapAt by remember { mutableStateOf(0L) }
+    var lastEmptyTapAt by remember { mutableStateOf(0L) }
+
+    // ---- Accessibility: describe the canvas and offer actions in place of fine gestures. ----
+    val flat = remember(project.layers) { LayerTree.flatten(project.layers).filter { it.layer.visible } }
+    val selectedNames = state.selectionIds.mapNotNull { id -> LayerTree.find(project.layers, id)?.name }
+    val description = buildString {
+        append("Widget canvas, ${flat.size} layers. ")
+        append(if (selectedNames.isEmpty()) "Nothing selected." else "Selected: ${selectedNames.joinToString()}.")
+    }
+    fun selectStep(step: Int) {
+        if (flat.isEmpty()) return
+        val i = flat.indexOfFirst { it.layer.id == currentState.selectedId }
+        vm.select(flat[((if (i < 0) 0 else i + step) % flat.size + flat.size) % flat.size].layer.id)
+    }
+    val actions = buildList {
+        add(CustomAccessibilityAction("Select next layer") { selectStep(1); true })
+        add(CustomAccessibilityAction("Select previous layer") { selectStep(-1); true })
+        if (state.selectedId != null) {
+            add(CustomAccessibilityAction("Move left") { vm.nudge(-4f, 0f); true })
+            add(CustomAccessibilityAction("Move right") { vm.nudge(4f, 0f); true })
+            add(CustomAccessibilityAction("Move up") { vm.nudge(0f, -4f); true })
+            add(CustomAccessibilityAction("Move down") { vm.nudge(0f, 4f); true })
+            add(CustomAccessibilityAction("Delete selection") { vm.deleteSelected(); true })
+            add(CustomAccessibilityAction("Deselect") { vm.select(null); true })
+        }
+        if (zoom != 1f || pan != Offset.Zero) add(CustomAccessibilityAction("Reset zoom") { resetZoom(); true })
+    }
 
     Box(
         modifier
             .onSizeChanged { size = it }
+            .semantics { contentDescription = description; customActions = actions }
+            .focusRequester(focus)
+            .focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val step = if (e.isShiftPressed) 10f else 1f
+                val ctrl = e.isCtrlPressed
+                val center = Offset(size.width / 2f, size.height / 2f)
+                when {
+                    e.key == Key.DirectionLeft -> { vm.nudge(-step, 0f); true }
+                    e.key == Key.DirectionRight -> { vm.nudge(step, 0f); true }
+                    e.key == Key.DirectionUp -> { vm.nudge(0f, -step); true }
+                    e.key == Key.DirectionDown -> { vm.nudge(0f, step); true }
+                    e.key == Key.Delete || e.key == Key.Backspace -> { vm.deleteSelected(); true }
+                    e.key == Key.Escape -> { vm.select(null); true }
+                    ctrl && e.key == Key.Z && e.isShiftPressed -> { vm.redo(); true }
+                    ctrl && e.key == Key.Z -> { vm.undo(); true }
+                    ctrl && e.key == Key.Y -> { vm.redo(); true }
+                    ctrl && e.key == Key.D -> { vm.duplicateSelected(); true }
+                    ctrl && e.key == Key.A -> { vm.selectAll(); true }
+                    ctrl && e.key == Key.G -> { vm.groupSelection(); true }
+                    ctrl && (e.key == Key.Equals || e.key == Key.Plus || e.key == Key.NumPadAdd) -> { zoomAt(center, 1.25f); true }
+                    ctrl && (e.key == Key.Minus || e.key == Key.NumPadSubtract) -> { zoomAt(center, 0.8f); true }
+                    ctrl && e.key == Key.Zero -> { resetZoom(); true }
+                    else -> false
+                }
+            }
             .pointerInput(Unit) {
                 val handleRadius = 24.dp.toPx()
                 val rotateDistance = 30.dp.toPx()
+                val longPress = viewConfiguration.longPressTimeoutMillis
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    runCatching { focus.requestFocus() }
                     val v = currentVp
                     val s = currentState
                     val downCanvas = v.toCanvas(down.position)
-                    val sel = s.selectedId?.let { LayerTree.place(s.project.layers, it) }?.takeIf { !it.layer.locked }
+                    val single = s.selectedId?.takeIf { !s.isMulti }?.let { LayerTree.place(s.project.layers, it) }?.takeIf { !it.layer.locked }
 
                     // 0) Cut-out handles: drag the hole of a ring or notch directly.
-                    val cutIndex = (sel?.layer as? Layer.Shape)?.let { shape ->
-                        cutoutCenters(sel, shape, v).withIndex()
+                    val cutIndex = (single?.layer as? Layer.Shape)?.let { shape ->
+                        cutoutCenters(single, shape, v).withIndex()
                             .filter { (it.value - down.position).getDistance() < handleRadius * 0.8f }
                             .minByOrNull { (it.value - down.position).getDistance() }?.index
                     }
@@ -144,11 +255,11 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
                         return@awaitEachGesture
                     }
 
-                    // 1) Handles on the current selection.
+                    // 1) Resize and rotate handles (single selection only).
                     var handleMode = Interaction.None
                     var corner: Corner? = null
-                    if (sel != null) {
-                        val h = handlesFor(sel, v, rotateDistance)
+                    if (single != null) {
+                        val h = handlesFor(single, v, rotateDistance)
                         corner = h.corners.entries.filter { (it.value - down.position).getDistance() < handleRadius }
                             .minByOrNull { (it.value - down.position).getDistance() }?.key
                         handleMode = when {
@@ -174,55 +285,96 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
                         return@awaitEachGesture
                     }
 
-                    // 2) Tap / drag / pinch on layers. A selected layer stays grabbable even when others sit on top of it.
-                    val target: Placed? = if (sel != null && sel.contains(downCanvas)) sel
-                    else vm.hitTest(downCanvas, slopUnits = 10.dp.toPx() / v.ppu)
-                    if (target != null && target.layer.id != s.selectedId) vm.select(target.layer.id)
+                    // 2) What's under the finger. A selected layer stays grabbable even under others.
+                    val selectedPlaced = s.selectionIds.mapNotNull { LayerTree.place(s.project.layers, it) }
+                    val target: Placed? = selectedPlaced.firstOrNull { it.contains(downCanvas) && !it.layer.locked }
+                        ?: vm.hitTest(downCanvas, slopUnits = 10.dp.toPx() / v.ppu)
+                    val targetSelected = target != null && target.layer.id in s.selectionIds
 
                     val slop = viewConfiguration.touchSlop
                     var moved = false
                     var pinching = false
-                    var zoom = 1f
+                    var canvasZooming = false
+                    var longPressed = false
+                    var layerZoom = 1f
                     var rotation = 0f
-                    var pan = Offset.Zero
+                    var layerPan = Offset.Zero
                     while (true) {
-                        val ev = awaitPointerEvent()
+                        // While a finger rests on a layer, wait with a timeout so a long-press can fire.
+                        val watchLongPress = target != null && !moved && !pinching && !canvasZooming && !longPressed
+                        val ev = if (watchLongPress) {
+                            val remaining = longPress - (SystemClock.uptimeMillis() - down.uptimeMillis)
+                            withTimeoutOrNull(remaining.coerceAtLeast(1L)) { awaitPointerEvent() }
+                        } else awaitPointerEvent()
+                        if (ev == null) {
+                            // Long-press: add to (or remove from) the selection.
+                            longPressed = true
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            vm.toggleInSelection(target!!.layer.id)
+                            continue
+                        }
                         val pressed = ev.changes.filter { it.pressed }
                         if (pressed.isEmpty()) break
-                        val selectedLayer = currentState.selected
-                        if (pressed.size >= 2 && selectedLayer != null && !selectedLayer.locked) {
-                            if (!pinching) {
-                                if (moved) vm.endGesture()
-                                vm.beginGesture(Interaction.Pinch)
-                                pinching = true
+                        if (longPressed) { ev.changes.forEach { it.consume() }; continue }
+
+                        if (pressed.size >= 2 && !moved) {
+                            val selectedLayer = currentState.selected
+                            val pinchLayer = !canvasZooming && targetSelected && !currentState.isMulti && selectedLayer != null && !selectedLayer.locked
+                            if (pinchLayer || pinching) {
+                                if (!pinching) { vm.beginGesture(Interaction.Pinch); pinching = true }
+                                layerZoom *= ev.calculateZoom()
+                                rotation += ev.calculateRotation()
+                                layerPan += ev.calculatePan()
+                                vm.pinch(layerZoom, rotation, Vec2(layerPan.x / currentVp.ppu, layerPan.y / currentVp.ppu))
+                            } else {
+                                // Canvas zoom and pan.
+                                canvasZooming = true
+                                currentZoomAt(ev.calculateCentroid(), ev.calculateZoom())
+                                pan += ev.calculatePan()
                             }
-                            zoom *= ev.calculateZoom()
-                            rotation += ev.calculateRotation()
-                            pan += ev.calculatePan()
-                            vm.pinch(zoom, rotation, Vec2(pan.x / currentVp.ppu, pan.y / currentVp.ppu))
                             ev.changes.forEach { it.consume() }
-                        } else if (!pinching && target != null) {
-                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: continue
-                            val total = ch.position - down.position
-                            if (!moved && total.getDistance() > slop) {
-                                moved = true
+                            continue
+                        }
+                        if (pinching || canvasZooming) continue
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: continue
+                        val total = ch.position - down.position
+                        if (!moved && total.getDistance() > slop) {
+                            moved = true
+                            if (target != null) {
+                                if (!targetSelected) vm.select(target.layer.id)
                                 vm.beginGesture(Interaction.Move)
                             }
-                            if (moved) {
+                        }
+                        if (moved) {
+                            if (target != null) {
                                 vm.dragMove(Vec2(total.x / currentVp.ppu, total.y / currentVp.ppu), snapThreshold = 6.dp.toPx() / currentVp.ppu)
-                                ch.consume()
+                            } else {
+                                val a = downCanvas
+                                val b = currentVp.toCanvas(ch.position)
+                                marquee = Rect(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
                             }
+                            ch.consume()
                         }
                     }
-                    if (moved || pinching) {
-                        vm.endGesture()
-                    } else if (target == null) {
-                        vm.select(null)
-                    } else {
-                        val now = System.currentTimeMillis()
-                        if (target.layer is Layer.Text && lastTapId == target.layer.id && now - lastTapAt < 350) vm.requestTextEdit()
-                        lastTapId = target.layer.id
-                        lastTapAt = now
+
+                    when {
+                        longPressed || canvasZooming -> Unit
+                        pinching -> vm.endGesture()
+                        moved && target != null -> vm.endGesture()
+                        moved -> { marquee?.let { vm.selectInRect(it) }; marquee = null }
+                        target == null -> {
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmptyTapAt < 350) resetZoom()
+                            lastEmptyTapAt = now
+                            vm.select(null)
+                        }
+                        else -> {
+                            if (!targetSelected || currentState.isMulti) vm.select(target.layer.id)
+                            val now = System.currentTimeMillis()
+                            if (target.layer is Layer.Text && lastTapId == target.layer.id && now - lastTapAt < 350) vm.requestTextEdit()
+                            lastTapId = target.layer.id
+                            lastTapAt = now
+                        }
                     }
                 }
             },
@@ -245,8 +397,26 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
                 style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))),
             )
             state.guides.forEach { drawGuide(it, vp) }
-            val sel = state.selectedId?.let { LayerTree.place(project.layers, it) }
-            if (sel != null) drawSelection(sel, vp, state.interaction, measurer)
+            val placed = state.selectionIds.mapNotNull { LayerTree.place(project.layers, it) }
+            if (placed.size == 1) drawSelection(placed.single(), vp, state.interaction, measurer)
+            else if (placed.size > 1) drawMultiSelection(placed, vp, measurer)
+            marquee?.let { m ->
+                val a = vp.toScreen(Vec2(m.left, m.top))
+                val b = vp.toScreen(Vec2(m.right, m.bottom))
+                drawRect(StudioColors.Selection.copy(alpha = 0.12f), a, Size(b.x - a.x, b.y - a.y))
+                drawRect(StudioColors.Selection, a, Size(b.x - a.x, b.y - a.y), style = Stroke(1.dp.toPx()))
+            }
+            if (state.showRulers) drawRulers(vp, project.width, project.height, placed, measurer)
+        }
+        if (zoom != 1f || pan != Offset.Zero) {
+            AssistChip(
+                onClick = { resetZoom() },
+                label = { Text("${(zoom * 100).roundToInt()}% · Reset") },
+                shape = CircleShape,
+                colors = AssistChipDefaults.assistChipColors(containerColor = Color.Black.copy(alpha = 0.45f), labelColor = Color.White),
+                border = null,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = 8.dp),
+            )
         }
     }
 }
@@ -257,7 +427,6 @@ private fun DrawScope.drawGuide(g: Guide, vp: Viewport) {
     when (g.kind) {
         Guide.Kind.Spacing -> {
             drawLine(StudioColors.GuideSpacing, a, b, strokeWidth = 1.5.dp.toPx())
-            // End ticks, perpendicular to the segment.
             val d = b - a
             val len = d.getDistance().coerceAtLeast(1f)
             val n = Offset(-d.y / len, d.x / len) * 5.dp.toPx()
@@ -269,16 +438,17 @@ private fun DrawScope.drawGuide(g: Guide, vp: Viewport) {
     }
 }
 
-private fun DrawScope.drawSelection(sel: Placed, vp: Viewport, interaction: Interaction, measurer: androidx.compose.ui.text.TextMeasurer) {
+private fun outlinePath(sel: Placed, vp: Viewport): Path {
+    val f = sel.layer.frame
+    val pts = listOf(Vec2(0f, 0f), Vec2(f.width, 0f), Vec2(f.width, f.height), Vec2(0f, f.height)).map { vp.toScreen(sel.world.map(it)) }
+    return Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) }; close() }
+}
+
+private fun DrawScope.drawSelection(sel: Placed, vp: Viewport, interaction: Interaction, measurer: TextMeasurer) {
     val h = handlesFor(sel, vp, 30.dp.toPx())
-    val outline = Path().apply {
-        moveTo(h.outline[0].x, h.outline[0].y)
-        h.outline.drop(1).forEach { lineTo(it.x, it.y) }
-        close()
-    }
     val locked = sel.layer.locked
     drawPath(
-        outline, StudioColors.Selection,
+        outlinePath(sel, vp), StudioColors.Selection,
         style = Stroke(1.5.dp.toPx(), pathEffect = if (locked) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) else null),
     )
     if (locked) return
@@ -293,7 +463,6 @@ private fun DrawScope.drawSelection(sel: Placed, vp: Viewport, interaction: Inte
             drawCircle(StudioColors.Selection, 6.5.dp.toPx(), it, style = Stroke(1.5.dp.toPx()))
         }
     }
-    // Live readout while transforming.
     val f = sel.layer.frame
     val label = when (interaction) {
         Interaction.Rotate -> "${f.rotation.roundToInt()}°"
@@ -302,9 +471,33 @@ private fun DrawScope.drawSelection(sel: Placed, vp: Viewport, interaction: Inte
         Interaction.MoveCutout -> "Moving cut-out"
         Interaction.None -> null
     } ?: return
+    drawBadge(label, h.outline, measurer)
+}
+
+/** Every selected layer outlined, plus one dashed box around them all. */
+private fun DrawScope.drawMultiSelection(placed: List<Placed>, vp: Viewport, measurer: TextMeasurer) {
+    val corners = mutableListOf<Offset>()
+    placed.forEach { p ->
+        drawPath(outlinePath(p, vp), StudioColors.Selection, style = Stroke(1.5.dp.toPx()))
+        val f = p.layer.frame
+        listOf(Vec2(0f, 0f), Vec2(f.width, 0f), Vec2(f.width, f.height), Vec2(0f, f.height)).forEach { corners += vp.toScreen(p.world.map(it)) }
+    }
+    val l = corners.minOf { it.x }
+    val t = corners.minOf { it.y }
+    val r = corners.maxOf { it.x }
+    val b = corners.maxOf { it.y }
+    val gap = 6.dp.toPx()
+    drawRect(
+        StudioColors.Selection, Offset(l - gap, t - gap), Size(r - l + gap * 2, b - t + gap * 2),
+        style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
+    )
+    drawBadge("${placed.size} layers", listOf(Offset(l, t), Offset(r, t), Offset(r, b + gap), Offset(l, b + gap)), measurer)
+}
+
+private fun DrawScope.drawBadge(label: String, outline: List<Offset>, measurer: TextMeasurer) {
     val layout = measurer.measure(label, TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
-    val bottom = h.outline.maxBy { it.y }
-    val cx = h.outline.sumOf { it.x.toDouble() }.toFloat() / 4f
+    val bottom = outline.maxBy { it.y }
+    val cx = outline.sumOf { it.x.toDouble() }.toFloat() / outline.size
     val tl = Offset(cx - layout.size.width / 2f - 8.dp.toPx(), bottom.y + 10.dp.toPx())
     drawRoundRect(
         StudioColors.Selection, topLeft = tl,
@@ -312,6 +505,57 @@ private fun DrawScope.drawSelection(sel: Placed, vp: Viewport, interaction: Inte
         cornerRadius = CornerRadius(20.dp.toPx()),
     )
     drawText(layout, topLeft = tl + Offset(8.dp.toPx(), 3.dp.toPx()))
+}
+
+/**
+ * Rulers along the top and left edges, in design units. The widget's extent is shaded, the
+ * selection's extent is highlighted, and the tick spacing adapts to the zoom.
+ */
+private fun DrawScope.drawRulers(vp: Viewport, w: Float, h: Float, selection: List<Placed>, measurer: TextMeasurer) {
+    val t = 18.dp.toPx()
+    val bg = Color.Black.copy(alpha = 0.45f)
+    val tick = Color.White.copy(alpha = 0.6f)
+    drawRect(bg, Offset.Zero, Size(size.width, t))
+    drawRect(bg, Offset(0f, t), Size(t, size.height - t))
+    drawRect(Color.White.copy(alpha = 0.10f), Offset(vp.origin.x, 0f), Size(w * vp.ppu, t))
+    drawRect(Color.White.copy(alpha = 0.10f), Offset(0f, vp.origin.y), Size(t, h * vp.ppu))
+    if (selection.isNotEmpty()) {
+        val pts = selection.flatMap { p ->
+            val f = p.layer.frame
+            listOf(Vec2(0f, 0f), Vec2(f.width, 0f), Vec2(f.width, f.height), Vec2(0f, f.height)).map { p.world.map(it) }
+        }
+        val a = vp.toScreen(Vec2(pts.minOf { it.x }, pts.minOf { it.y }))
+        val b = vp.toScreen(Vec2(pts.maxOf { it.x }, pts.maxOf { it.y }))
+        drawRect(StudioColors.Selection.copy(alpha = 0.7f), Offset(a.x, t - 4.dp.toPx()), Size(b.x - a.x, 4.dp.toPx()))
+        drawRect(StudioColors.Selection.copy(alpha = 0.7f), Offset(t - 4.dp.toPx(), a.y), Size(4.dp.toPx(), b.y - a.y))
+    }
+    // Ticks at least 6dp apart, labelled every 5th tick.
+    val minPx = 6.dp.toPx()
+    val step = listOf(1f, 2f, 5f, 10f, 20f, 50f, 100f, 200f).firstOrNull { it * vp.ppu >= minPx } ?: 500f
+    val style = TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 8.sp)
+    fun ticks(horizontal: Boolean) {
+        val origin = if (horizontal) vp.origin.x else vp.origin.y
+        val extent = if (horizontal) size.width else size.height
+        val first = (-origin / vp.ppu / step).toInt() - 1
+        val last = ((extent - origin) / vp.ppu / step).toInt() + 1
+        for (i in first..last) {
+            val units = i * step
+            val pos = origin + units * vp.ppu
+            if (pos < t) continue
+            val major = i % 5 == 0
+            val len = if (major) t * 0.55f else t * 0.25f
+            if (horizontal) drawLine(tick, Offset(pos, t - len), Offset(pos, t), 1f)
+            else drawLine(tick, Offset(t - len, pos), Offset(t, pos), 1f)
+            if (major) {
+                val layout = measurer.measure(units.roundToInt().toString(), style)
+                if (horizontal) drawText(layout, topLeft = Offset(pos + 2f, 1f))
+                else drawText(layout, topLeft = Offset(1f, pos + 1f))
+            }
+        }
+    }
+    ticks(horizontal = true)
+    ticks(horizontal = false)
+    drawRect(Color.Black.copy(alpha = 0.6f), Offset.Zero, Size(t, t))
 }
 
 /** Screen positions of the centers of a shape's boolean-op frames. */

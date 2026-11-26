@@ -1,0 +1,134 @@
+package dev.widgetmaker.model
+
+import dev.widgetmaker.model.geometry.Frame
+import dev.widgetmaker.model.serialization.WidgetJson
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
+import org.junit.Test
+import java.time.LocalDateTime
+import java.util.Locale
+
+class ElementsTest {
+    companion object {
+        @JvmStatic @BeforeClass fun locale() = Locale.setDefault(Locale.US)
+    }
+
+    // SampleData is Wed Nov 25 2026, 12:30 PM.
+    private fun fmt(part: ClockPart, pattern: String) = SampleData.resolve(ClockParts.ref(part, pattern)).text
+
+    @Test fun everyPartFormatRenders() {
+        assertEquals("12", fmt(ClockPart.Hour, "h"))
+        assertEquals("1", fmt(ClockPart.Hour, "digit:HH:0"))
+        assertEquals("2", fmt(ClockPart.Hour, "digit:HH:1"))
+        assertEquals("30", fmt(ClockPart.Minute, "mm"))
+        assertEquals("3", fmt(ClockPart.Minute, "digit:mm:0"))
+        assertEquals("PM", fmt(ClockPart.AmPm, "a"))
+        assertEquals("pm", fmt(ClockPart.AmPm, "lower:a"))
+        assertEquals("P", fmt(ClockPart.AmPm, "initial:a"))
+        assertEquals("p", fmt(ClockPart.AmPm, "lower:initial:a"))
+        assertEquals("Wednesday", fmt(ClockPart.Weekday, "EEEE"))
+        assertEquals("Wed", fmt(ClockPart.Weekday, "EEE"))
+        assertEquals("We", fmt(ClockPart.Weekday, "two:EEEE"))
+        assertEquals("W", fmt(ClockPart.Weekday, "initial:EEEE"))
+        assertEquals("WEDNESDAY", fmt(ClockPart.Weekday, "upper:EEEE"))
+        assertEquals("25th", fmt(ClockPart.Day, "ord:d"))
+        assertEquals("November", fmt(ClockPart.Month, "MMMM"))
+        assertEquals("Nov", fmt(ClockPart.Month, "MMM"))
+        assertEquals("N", fmt(ClockPart.Month, "initial:MMMM"))
+        assertEquals("11", fmt(ClockPart.Month, "MM"))
+        assertEquals("2026", fmt(ClockPart.Year, "yyyy"))
+        assertEquals("26", fmt(ClockPart.Year, "yy"))
+        // Every listed format produces something.
+        for ((part, list) in ClockParts.formats) for (f in list) {
+            assertTrue("$part ${f.pattern}", fmt(part, f.pattern).let { it.isNotBlank() && it != "?" })
+            assertEquals(part, ClockParts.partOf(ClockParts.ref(part, f.pattern)))
+        }
+    }
+
+    @Test fun ordinalSuffixes() {
+        fun ord(d: Int) = DataFormat.dateTime(LocalDateTime.of(2026, 1, d, 0, 0), "ord:d")
+        assertEquals(listOf("1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "31st"), listOf(1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31).map(::ord))
+    }
+
+    @Test fun clockHandAngles() {
+        assertEquals(15f, ClockHand.Hour.angle(SampleData), 0.01f) // 12:30 → half past 12
+        assertEquals(180f, ClockHand.Minute.angle(SampleData), 0.01f)
+        val at = DataSnapshot { r -> DataFormat.time(LocalDateTime.of(2026, 1, 1, 15, 45, 30), r as DataRef.Time) }
+        assertEquals(112.5f, ClockHand.Hour.angle(at), 0.01f) // 3:45 → 3.75 × 30
+        assertEquals(273f, ClockHand.Minute.angle(at), 0.01f) // 45.5 min × 6
+        assertEquals(180f, ClockHand.Second.angle(at), 0.01f)
+    }
+
+    @Test fun everyElementBuildsAndRoundTrips() {
+        assertTrue(Elements.all.size > 40)
+        assertEquals(Elements.all.size, Elements.all.map { it.key }.toSet().size)
+        for (e in Elements.all) {
+            val layer = e.build()
+            val p = WidgetProject(id = "x", layers = listOf(layer))
+            assertEquals(e.key, p, WidgetJson.decode(WidgetJson.encode(p)))
+            fun icons(l: Layer): List<String> = when (l) {
+                is Layer.Icon -> listOf(l.icon)
+                is Layer.Group -> l.children.flatMap(::icons)
+                else -> emptyList()
+            }
+            icons(layer).forEach { assertNotNull("${e.key} uses unknown icon $it", IconSet[it]) }
+        }
+    }
+
+    @Test fun mediaButtonsAndTilesAreTappable() {
+        val buttons = listOf("play", "pause", "previous", "next", "vol_up", "qs_wifi", "qs_torch")
+            .map { k -> Elements.all.first { it.key == k }.build() }
+        val p = WidgetProject(id = "x", layers = buttons.mapIndexed { i, l -> l.withBase(frame = l.frame.copy(x = i * 40f)) })
+        assertEquals(7, TapTargets.collect(p, SampleData).size)
+        assertEquals(TapAction.Flashlight, buttons.last().tapAction)
+    }
+
+    @Test fun playPauseSwapsIconWithPlayback() {
+        val b = Elements.all.first { it.key == "playpause" }.build() as Layer.Group
+        val paused = DataSnapshot { if (it == DataRef.NowPlaying(MediaField.IsPlaying)) DataValue("Paused", bool = false) else SampleData.resolve(it) }
+        fun visibleIcons(d: DataSnapshot) = b.children.map { RuleEngine.apply(it, d) }.filterIsInstance<Layer.Icon>().filter { it.visible }.map { it.icon }
+        assertEquals(listOf("pause"), visibleIcons(SampleData)) // sample is playing
+        assertEquals(listOf("play"), visibleIcons(paused))
+    }
+
+    @Test fun handsNeedMinuteRefresh() {
+        val p = WidgetProject(id = "x", layers = listOf(Elements.hand(ClockHand.Minute)))
+        assertEquals(RefreshNeed.Minute, DataUsage.need(p))
+        assertEquals(Frame(0f, 0f, 140f, 140f), p.layers.single().frame)
+    }
+}
+
+class WeatherCalendarTest {
+    @Test fun skyFromFreeText() {
+        assertEquals(Sky.Rain, Sky.from("Light rain showers"))
+        assertEquals(Sky.Thunder, Sky.from("Thunderstorm"))
+        assertEquals(Sky.PartlyCloudy, Sky.from("Partly cloudy"))
+        assertEquals(Sky.Cloudy, Sky.from("Overcast"))
+        assertEquals(Sky.Snow, Sky.from("Snow"))
+        assertEquals(Sky.Clear, Sky.from("Sunny"))
+    }
+
+    @Test fun weatherIconShowsOnlyTheMatchingSky() {
+        val icon = weatherIcon()
+        fun shown(sky: Sky): List<String> {
+            val d = DataSnapshot { if (it == DataRef.Weather(WeatherField.Sky)) DataValue(sky.name) else SampleData.resolve(it) }
+            return icon.children.map { RuleEngine.apply(it, d) }.filter { it.visible }.map { it.name }
+        }
+        assertEquals(listOf("Sun"), shown(Sky.Clear))
+        assertEquals(listOf("Rain cloud", "Drop 1", "Drop 2", "Drop 3"), shown(Sky.Rain))
+        assertEquals(listOf("Rain cloud", "Lightning"), shown(Sky.Thunder))
+        assertEquals(listOf("Snow"), shown(Sky.Snow))
+    }
+
+    @Test fun monthGridLayout() {
+        // May 2026 starts on a Friday (as in the reference): 5 blanks with Sunday first, 4 with Monday first.
+        val sun = MonthCalendar.cells(2026, 5, WeekStart.Sunday)
+        assertEquals(5, sun.indexOfFirst { it == 1 })
+        assertEquals(42, sun.size) // 31 days need 6 rows here
+        assertEquals(4, MonthCalendar.cells(2026, 5, WeekStart.Monday).indexOfFirst { it == 1 })
+        assertEquals(28, MonthCalendar.cells(2026, 2, WeekStart.Sunday).size) // Feb 2026 is exactly 4 weeks
+        assertEquals(RefreshNeed.Day, DataUsage.need(WidgetProject(id = "x", layers = listOf(Layer.MonthGrid(id = "m", frame = Frame(0f, 0f, 10f, 10f))))))
+    }
+}

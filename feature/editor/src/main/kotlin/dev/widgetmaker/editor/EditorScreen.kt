@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.Straighten
 import dev.widgetmaker.editor.home.HomeScreenSheet
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -256,6 +257,7 @@ private fun TopBar(state: EditorState, vm: EditorViewModel, onBack: (() -> Unit)
                 DropdownMenuItem(text = { Text("Preview on a photo…") }, leadingIcon = { Icon(Icons.Rounded.Image, null) }, onClick = { onPickBackground(); menu = false })
                 DropdownMenuItem(text = { Text("Use my wallpaper") }, onClick = { onResetBackground(); menu = false })
                 DropdownMenuItem(text = { Text("Home screen…") }, leadingIcon = { Icon(Icons.Rounded.Widgets, null) }, onClick = { homeOpen = true; menu = false })
+                DropdownMenuItem(text = { Text(if (state.showRulers) "Hide rulers" else "Show rulers") }, leadingIcon = { Icon(Icons.Rounded.Straighten, null) }, onClick = { vm.toggleRulers(); menu = false })
             }
         }
         Spacer(Modifier.size(4.dp))

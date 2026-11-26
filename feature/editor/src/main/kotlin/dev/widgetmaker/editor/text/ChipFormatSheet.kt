@@ -43,6 +43,7 @@ import dev.widgetmaker.editor.LocalDataSources
 import dev.widgetmaker.editor.panels.Segmented
 import dev.widgetmaker.model.BatteryField
 import dev.widgetmaker.model.CalendarField
+import dev.widgetmaker.model.ClockParts
 import dev.widgetmaker.model.DataRef
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.MediaField
@@ -88,34 +89,37 @@ fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> 
                 Text(data.resolve(current).text, style = MaterialTheme.typography.titleMedium, color = current.chipColor(), fontWeight = FontWeight.Bold)
             }
             when (val r = current) {
-                is DataRef.Time -> StyleGrid(TimeStyles.map { (p, name) -> DataRef.Time(p) to name }, r, data) { set(it) }
-                is DataRef.Date -> StyleGrid(DateStyles.map { DataRef.Date(it) to null }, r, data) { set(it) }
+                is DataRef.Time, is DataRef.Date -> {
+                    // A single part (hour, weekday, month…) offers just its own formats; combined clocks get every style.
+                    val part = ClockParts.partOf(r)
+                    if (part != null) {
+                        Text("${part.label} format", style = MaterialTheme.typography.labelLarge)
+                        StyleGrid(ClockParts.formats.getValue(part).map { ClockParts.ref(part, it.pattern) to it.label }, r, data) { set(it) }
+                    } else if (r is DataRef.Time) {
+                        StyleGrid(TimeStyles.map { (p, name) -> DataRef.Time(p) to name }, r, data) { set(it) }
+                    } else {
+                        StyleGrid(DateStyles.map { DataRef.Date(it) to null }, r, data) { set(it) }
+                    }
+                }
                 is DataRef.Battery -> Segmented(listOf(BatteryField.Percent to "Percent", BatteryField.Charging to "Charging"), r.field) { set(r.copy(field = it)) }
                 is DataRef.Weather -> {
-                    Segmented(
-                        listOf(WeatherField.Temperature to "Now", WeatherField.High to "High", WeatherField.Low to "Low", WeatherField.Condition to "Sky"),
-                        r.field,
-                    ) { set(r.copy(field = it)) }
-                    if (r.field != WeatherField.Condition) {
+                    StyleGrid(WeatherField.entries.map { DataRef.Weather(it, r.unit) to DataRef.Weather(it).label }, r, data) { set(it) }
+                    if (r.field in listOf(WeatherField.Temperature, WeatherField.High, WeatherField.Low)) {
                         Segmented(listOf(TempUnit.Celsius to "°C", TempUnit.Fahrenheit to "°F"), r.unit) { set(r.copy(unit = it)) }
                     }
                     WeatherSource()
                 }
                 is DataRef.NowPlaying -> {
-                    Segmented(
-                        listOf(MediaField.Title to "Song", MediaField.Artist to "Artist", MediaField.Album to "Album", MediaField.IsPlaying to "Playing?"),
-                        r.field,
-                    ) { set(r.copy(field = it)) }
+                    StyleGrid(MediaField.entries.map { DataRef.NowPlaying(it) to DataRef.NowPlaying(it).label }, r, data) { set(it) }
                     MediaSource()
                 }
                 is DataRef.Calendar -> {
-                    Segmented(
-                        listOf(CalendarField.Title to "Title", CalendarField.StartTime to "Time", CalendarField.When to "Starts in", CalendarField.MinutesUntil to "Minutes"),
-                        r.field,
-                    ) { set(r.copy(field = it)) }
+                    StyleGrid(CalendarField.entries.map { DataRef.Calendar(it) to DataRef.Calendar(it).label }, r, data) { set(it) }
                     CalendarSource()
                 }
                 is DataRef.WidgetState -> Text("Changes when this widget's toggle tap action fires.", style = MaterialTheme.typography.bodyMedium)
+                DataRef.Steps -> StepsSource()
+                is DataRef.Device -> StyleGrid(dev.widgetmaker.model.DeviceField.entries.map { DataRef.Device(it) to it.label }, r, data) { set(it) }
             }
         }
     }
@@ -189,6 +193,7 @@ fun WeatherSource() {
     var high by remember { mutableStateOf("") }
     var low by remember { mutableStateOf("") }
     var sky by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("") }
     SourceCard("Weather", status.detail, status.connected) {
         Text(
             "Widget Studio never goes online. Weather apps that share with Gadgetbridge (for example Breezy Weather) " +
@@ -202,9 +207,21 @@ fun WeatherSource() {
             OutlinedTextField(low, { low = it }, Modifier.weight(1f), label = { Text("Low") }, singleLine = true, keyboardOptions = num)
         }
         OutlinedTextField(sky, { sky = it }, Modifier.fillMaxWidth(), label = { Text("Sky (e.g. Sunny)") }, singleLine = true)
+        OutlinedTextField(city, { city = it }, Modifier.fillMaxWidth(), label = { Text("City (optional)") }, singleLine = true)
         FilledTonalButton(
-            onClick = { temp.toDoubleOrNull()?.let { sources.setManualWeather(it, high.toDoubleOrNull(), low.toDoubleOrNull(), sky.trim()) } },
+            onClick = { temp.toDoubleOrNull()?.let { sources.setManualWeather(it, high.toDoubleOrNull(), low.toDoubleOrNull(), sky.trim(), city.trim()) } },
             enabled = temp.toDoubleOrNull() != null,
         ) { Text("Save weather") }
     }
+}
+
+@Composable
+fun StepsSource() {
+    val sources = LocalDataSources.current ?: return
+    val status = sources.status.collectAsState().value[DataSource.Steps] ?: return
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { sources.refresh() }
+    val canAsk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+    SourceCard("Steps", status.detail, status.connected, if (status.connected || !canAsk) null else {
+        { FilledTonalButton(onClick = { ask.launch(Manifest.permission.ACTIVITY_RECOGNITION) }) { Text("Allow step counting") } }
+    })
 }

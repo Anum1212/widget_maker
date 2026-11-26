@@ -38,16 +38,63 @@ sealed interface DataRef {
     @Serializable @SerialName("calendar")
     data class Calendar(val field: CalendarField = CalendarField.Title) : DataRef
 
+    /** Steps walked today, counted on the device (needs activity recognition permission). */
+    @Serializable @SerialName("steps")
+    data object Steps : DataRef
+
+    /** Phone settings that quick-settings tiles show (Wi-Fi, Do Not Disturb, ringer…). */
+    @Serializable @SerialName("device")
+    data class Device(val field: DeviceField = DeviceField.WifiOn) : DataRef
+
     /** A value the widget owns, flipped by a [TapAction.ToggleState] tap. */
     @Serializable @SerialName("state")
     data class WidgetState(val key: String) : DataRef
 }
 
 @Serializable enum class BatteryField { Percent, Charging }
-@Serializable enum class WeatherField { Temperature, Condition, High, Low }
-@Serializable enum class MediaField { Title, Artist, Album, IsPlaying }
+/**
+ * [Condition] is the weather app's own words ("Light rain"). [Sky] sorts them into a fixed set ([Sky]),
+ * so rules and the weather icon can rely on it. [City] is the place the weather is for.
+ */
+@Serializable enum class WeatherField { Temperature, Condition, High, Low, Sky, City }
+
+/** Weather sorted into a few kinds. Text values are these names, for example "Rain". */
+enum class Sky {
+    Clear, PartlyCloudy, Cloudy, Rain, Thunder, Snow, Fog;
+
+    companion object {
+        /** Best guess from free text like "Light rain showers" or "Mostly sunny". */
+        fun from(condition: String): Sky {
+            val c = condition.lowercase()
+            return when {
+                listOf("thunder", "storm", "lightning").any { it in c } -> Thunder
+                listOf("snow", "sleet", "hail", "ice", "flurr").any { it in c } -> Snow
+                listOf("rain", "drizzle", "shower").any { it in c } -> Rain
+                listOf("fog", "mist", "haze", "smoke").any { it in c } -> Fog
+                listOf("partly", "mostly sunny", "few clouds", "scattered").any { it in c } -> PartlyCloudy
+                listOf("cloud", "overcast").any { it in c } -> Cloudy
+                else -> Clear
+            }
+        }
+    }
+}
+/** [Position] and [Duration] are numbers in seconds; [Progress] is 0–100. */
+@Serializable enum class MediaField { Title, Artist, Album, IsPlaying, Position, Duration, Progress }
+
+/** On/off states for quick-settings tiles. [RingerMode] is text: Sound, Vibrate or Silent. */
+@Serializable enum class DeviceField(val label: String, val sample: DataValue) {
+    WifiOn("Wi-Fi on", DataValue("On", bool = true)),
+    AirplaneOn("Airplane mode", DataValue("Off", bool = false)),
+    DoNotDisturb("Do Not Disturb", DataValue("Off", bool = false)),
+    RingerMode("Ringer", DataValue("Sound")),
+    DarkMode("Dark theme", DataValue("On", bool = true)),
+    AutoRotate("Auto-rotate", DataValue("Off", bool = false)),
+    LocationOn("Location on", DataValue("On", bool = true)),
+    BatterySaver("Battery saver", DataValue("Off", bool = false)),
+}
 /** [MinutesUntil] is numeric, for rules like "event starts in under 15 minutes". */
-@Serializable enum class CalendarField { Title, StartTime, When, MinutesUntil }
+/** [StartTime] is "3:00 PM", [StartTime24] is "15:00". */
+@Serializable enum class CalendarField { Title, StartTime, When, MinutesUntil, StartTime24 }
 @Serializable enum class TempUnit(val symbol: String) { Celsius("°C"), Fahrenheit("°F") }
 
 /** A resolved value. [number]/[bool] are set when the source is numeric/boolean so rules can compare. */
@@ -66,9 +113,41 @@ fun interface DataSnapshot {
 object DataFormat {
     private val formatters = java.util.concurrent.ConcurrentHashMap<String, DateTimeFormatter>()
 
-    fun dateTime(t: LocalDateTime, pattern: String): String = runCatching {
-        formatters.getOrPut(pattern) { DateTimeFormatter.ofPattern(pattern, Locale.getDefault()) }.format(t)
-    }.getOrDefault("?")
+    /**
+     * java.time patterns, plus a few prefixes for clock and calendar elements. Prefixes can be combined
+     * ("lower:initial:a" gives "a" or "p"):
+     *  - `ord:d` is the day with an ordinal suffix ("26th"),
+     *  - `initial:` keeps the first letter ("W" for Wednesday),
+     *  - `two:` keeps the first two letters ("We"),
+     *  - `upper:` and `lower:` change case,
+     *  - `digit:<pattern>:<n>` is one digit of a value ("digit:HH:0" is the first hour digit).
+     */
+    fun dateTime(t: LocalDateTime, pattern: String): String = when {
+        pattern == "ord:d" -> t.dayOfMonth.let { "$it${ordinal(it)}" }
+        pattern.startsWith("initial:") -> dateTime(t, pattern.removePrefix("initial:")).take(1)
+        pattern.startsWith("two:") -> dateTime(t, pattern.removePrefix("two:")).take(2)
+        pattern.startsWith("upper:") -> dateTime(t, pattern.removePrefix("upper:")).uppercase()
+        pattern.startsWith("lower:") -> dateTime(t, pattern.removePrefix("lower:")).lowercase()
+        pattern.startsWith("digit:") -> {
+            val base = pattern.removePrefix("digit:").substringBeforeLast(':')
+            val index = pattern.substringAfterLast(':').toIntOrNull() ?: 0
+            dateTime(t, base).getOrNull(index)?.toString() ?: ""
+        }
+        else -> runCatching {
+            formatters.getOrPut(pattern) { DateTimeFormatter.ofPattern(pattern, Locale.getDefault()) }.format(t)
+        }.getOrDefault("?")
+    }
+
+    private fun ordinal(d: Int) = when {
+        d in 11..13 -> "th"
+        d % 10 == 1 -> "st"
+        d % 10 == 2 -> "nd"
+        d % 10 == 3 -> "rd"
+        else -> "th"
+    }
+
+    /** "3:54" from seconds. */
+    fun duration(seconds: Long): String = "%d:%02d".format(seconds / 60, seconds % 60)
 
     fun time(t: LocalDateTime, ref: DataRef.Time) = DataValue(dateTime(t, ref.pattern), number = t.hour + t.minute / 60.0)
 
@@ -107,6 +186,8 @@ object SampleData : DataSnapshot {
         is DataRef.Weather -> when (ref.field) {
             WeatherField.Temperature -> DataFormat.temperature(24.0, ref.unit)
             WeatherField.Condition -> DataValue("Sunny")
+            WeatherField.Sky -> DataValue(Sky.Clear.name)
+            WeatherField.City -> DataValue("Alicante")
             WeatherField.High -> DataFormat.temperature(27.0, ref.unit)
             WeatherField.Low -> DataFormat.temperature(16.0, ref.unit)
         }
@@ -115,10 +196,16 @@ object SampleData : DataSnapshot {
             MediaField.Artist -> DataValue("M83")
             MediaField.Album -> DataValue("Hurry Up, We're Dreaming")
             MediaField.IsPlaying -> DataValue("Playing", bool = true)
+            MediaField.Position -> DataValue("0:16", number = 16.0)
+            MediaField.Duration -> DataValue("3:54", number = 234.0)
+            MediaField.Progress -> DataValue("7%", number = 6.8)
         }
+        DataRef.Steps -> DataValue("6,240", number = 6240.0)
+        is DataRef.Device -> ref.field.sample
         is DataRef.Calendar -> when (ref.field) {
             CalendarField.Title -> DataValue("Design review")
             CalendarField.StartTime -> DataValue("3:00 PM")
+            CalendarField.StartTime24 -> DataValue("15:00")
             CalendarField.When -> DataValue("in 2 h")
             CalendarField.MinutesUntil -> DataValue("150", number = 150.0)
         }
@@ -139,12 +226,14 @@ class PreviewSnapshot(private val base: DataSnapshot, private val overrides: Map
 /** Short, plain-English label for a chip ("Battery %"). */
 val DataRef.label: String
     get() = when (this) {
-        is DataRef.Time -> if (is12Hour) "Time 12h" else "Time"
-        is DataRef.Date -> "Day & Date"
+        is DataRef.Time -> ClockParts.partOf(this)?.label ?: if (is12Hour) "Time 12h" else "Time"
+        is DataRef.Date -> ClockParts.partOf(this)?.label ?: "Day & Date"
         is DataRef.Battery -> if (field == BatteryField.Percent) "Battery %" else "Charging"
         is DataRef.Weather -> when (field) {
             WeatherField.Temperature -> "Weather"
             WeatherField.Condition -> "Conditions"
+            WeatherField.Sky -> "Sky"
+            WeatherField.City -> "City"
             WeatherField.High -> "High"
             WeatherField.Low -> "Low"
         }
@@ -153,10 +242,16 @@ val DataRef.label: String
             MediaField.Artist -> "Artist"
             MediaField.Album -> "Album"
             MediaField.IsPlaying -> "Is Playing"
+            MediaField.Position -> "Song Time"
+            MediaField.Duration -> "Song Length"
+            MediaField.Progress -> "Song Progress"
         }
+        DataRef.Steps -> "Steps today"
+        is DataRef.Device -> field.label
         is DataRef.Calendar -> when (field) {
             CalendarField.Title -> "Next Event"
             CalendarField.StartTime -> "Event Time"
+            CalendarField.StartTime24 -> "Event Time 24h"
             CalendarField.When -> "Starts In"
             CalendarField.MinutesUntil -> "Minutes to Event"
         }

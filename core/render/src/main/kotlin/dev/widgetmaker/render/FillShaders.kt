@@ -32,7 +32,7 @@ object FillShaders {
         }
     }
 
-    private fun shader(fill: Fill, w: Float, h: Float): Shader? = when (fill) {
+    internal fun shader(fill: Fill, w: Float, h: Float): Shader? = when (fill) {
         is Fill.Solid -> null
         is Fill.Linear -> {
             val rad = Math.toRadians(fill.angle.toDouble())

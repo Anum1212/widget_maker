@@ -22,7 +22,7 @@ import kotlin.math.cos
  * Draws text layers. Text is always measured at design size, never at device size, so line
  * breaks and auto-fit come out the same in the editor and on the home screen.
  */
-internal class TextRenderer(private val assets: RenderAssets) {
+internal class TextRenderer(private val assets: RenderAssets, private val cache: RenderCache = RenderCache()) {
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
 
     fun draw(canvas: Canvas, layer: Layer.Text, data: DataSnapshot) {
@@ -32,7 +32,7 @@ internal class TextRenderer(private val assets: RenderAssets) {
         val w = layer.frame.width
         val h = layer.frame.height
         configure(st)
-        paint.textSize = if (st.autoFit && st.curve == 0f) fitSize(text, st, w, h) else st.size
+        paint.textSize = if (st.autoFit && st.curve == 0f) cache.fitSize(listOf(text, st, w, h)) { fitSize(text, st, w, h) } else st.size
         if (st.curve != 0f) drawCurved(canvas, text, st, w, h) else drawStraight(canvas, text, st, w, h)
     }
 
@@ -135,7 +135,7 @@ internal class TextRenderer(private val assets: RenderAssets) {
         val stroke = st.stroke
         if (stroke != null && stroke.align == StrokeAlign.Outside) strokePass(st, w, h, stroke.width * 2f, drawText)
         paint.style = Paint.Style.FILL
-        FillShaders.applyTo(paint, st.fill, w, h)
+        cache.fill(paint, st.fill, w, h)
         drawText()
         if (stroke != null && stroke.align != StrokeAlign.Outside) strokePass(st, w, h, stroke.width, drawText)
         paint.style = Paint.Style.FILL
@@ -146,7 +146,7 @@ internal class TextRenderer(private val assets: RenderAssets) {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = width
         paint.strokeJoin = Paint.Join.ROUND
-        FillShaders.applyTo(paint, stroke.fill, w, h)
+        cache.fill(paint, stroke.fill, w, h)
         drawText()
     }
 

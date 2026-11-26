@@ -5,7 +5,7 @@ Everything runs on the device.
 
 - [Architecture](docs/ARCHITECTURE.md): module layout, and how one renderer serves both the editor and the widget
 - [Schema](docs/SCHEMA.md): the `kotlinx.serialization` JSON format for widget projects
-- [Roadmap](docs/ROADMAP.md): milestones (Milestones 1–5 are done)
+- [Roadmap](docs/ROADMAP.md): milestones (all 6 milestones are done)
 
 ## Build
 
@@ -58,8 +58,31 @@ Added in Milestone 4:
 
 Added in Milestone 5:
 
-- The app opens on **your widgets**. Tap **New widget** to start from one of 8 templates, or
+- The app opens on **your widgets**. Tap **New widget** to start from one of 14 templates, or
   use **⋮** on a card to rename, duplicate, export as `.zip` or delete.
 - The **import** button (top right) opens a `.zip` bundle as a new design, with its fonts and images.
 - Each home-screen widget can show a **different design**: pick it when placing the widget, or
   use **Home screen… → Add to home screen** from the design itself.
+
+Added in Milestone 6:
+
+- **Long-press** layers (or drag a box on empty space) to select several, then align, space
+  evenly, group or combine them from the panel.
+- **Two fingers on empty space** zoom and pan the canvas. Double-tap empty space to reset.
+  Rulers show positions in design units.
+- A hardware keyboard works: arrows nudge, Ctrl+Z/Y, Ctrl+D, Ctrl+A, Ctrl+G, Delete, Esc.
+- New **Steps today** chip. TalkBack can select, move and delete layers through canvas actions.
+
+Element library:
+
+- **Add → Time / Date / Weather / Calendar / Music / Quick settings / Clock face / Icons** drops independent
+  elements: hour, minutes, seconds, AM/PM, weekday, day, month, year, play, pause, back, next,
+  volume buttons, quick-settings tiles, clock hands and dials, and icons. Tap a time or date
+  element's chip to pick its format: full name, short name, first letter, 2 digits, a single digit,
+  "26th" and more.
+- **Weather** elements: an icon that changes with the sky (sun, cloud, rain, storm, snow or
+  fog), plus temperature, conditions, city and high/low. **Calendar** elements: a month
+  calendar with today circled, the year, a "21 Thu May" date stack, and an event pill that
+  opens your calendar.
+- New templates: **Weather card** and **Your day**. If no weather app is connected, type the
+  weather (including the city) into any weather chip's sheet.

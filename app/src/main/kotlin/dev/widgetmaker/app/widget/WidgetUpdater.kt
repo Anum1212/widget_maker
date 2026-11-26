@@ -76,7 +76,12 @@ object WidgetUpdater {
         val loaded = mutableMapOf<String, Pair<WidgetProject, DataSnapshot>>()
         for (id in ids) {
             val bound = library.projectForWidget(id) ?: Templates.blank()
-            val (project, data) = loaded.getOrPut(bound.id) { bound to DeviceData.get(app).snapshot(bound.state) }
+            val (project, data) = loaded.getOrPut(bound.id) {
+                val device = DeviceData.get(app)
+                // Steps only update while something reads the sensor, so take a fresh reading for designs that show them.
+                if (dev.widgetmaker.model.DataRef.Steps in DataUsage.refs(bound)) device.steps.readOnce()
+                bound to device.snapshot(bound.state)
+            }
             val values = DataUsage.signature(project, data)
             val opts = mgr.getAppWidgetOptions(id)
             val sizes = sizesDp(opts, project)
@@ -171,6 +176,10 @@ object WidgetUpdater {
                 context, request,
                 Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_TOGGLE).putExtra(StudioWidgetProvider.EXTRA_KEY, action.key).putExtra(StudioWidgetProvider.EXTRA_PROJECT, projectId),
                 flags,
+            )
+            is TapAction.OpenSystem -> PendingIntent.getActivity(context, request, SystemIntents.forTarget(action.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+            TapAction.Flashlight -> PendingIntent.getBroadcast(
+                context, request, Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_TORCH), flags,
             )
             is TapAction.Media -> PendingIntent.getBroadcast(
                 context, request,

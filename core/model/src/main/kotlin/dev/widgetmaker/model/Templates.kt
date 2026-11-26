@@ -55,8 +55,137 @@ object Templates {
         Template("agenda", "Up next", "Your next calendar event and when it starts", 4, 2, ::upNext),
         Template("battery", "Battery bar", "Slim bar that turns red when low", 4, 1, ::batteryBar),
         Template("dayring", "Day ring", "A ring that fills as the day goes by", 2, 2, ::dayRing),
+        Template("hexanalog", "Hex analog", "Hexagon face with numbers, hands and a date dot", 2, 2, ::hexAnalog),
+        Template("bento", "Bento quick settings", "Eight tiles that light up red when on", 4, 2, ::bentoQuickSettings),
+        Template("stacked", "Stacked clock", "Hour over minutes, with the weekday", 2, 2, ::stackedClock),
+        Template("musicbar", "Music bar", "Song, artist and controls in a pill", 4, 1, ::musicBar),
+        Template("weathercard", "Weather card", "Icon that follows the sky, city, high/low and a little scene", 4, 2, ::weatherCard),
+        Template("yourday", "Your day", "Date, weather, next event and the month, with a tap for each", 4, 2, ::yourDay),
         Template("blank", "Blank", "Start from an empty canvas", 4, 2, ::blank),
     )
+
+    /**
+     * Light weather card with the auto weather icon, temperature, city, conditions and high/low.
+     * The scene at the bottom turns grey when it rains. Swap it for your own photos, one per sky,
+     * each shown by a rule (Sky = Rain, and so on).
+     */
+    fun weatherCard(): WidgetProject {
+        val ink = Argb.hex(0xFF6D4C41)
+        val card = Layer.Shape(id = newId(), name = "Card", frame = Frame(4f, 4f, 312f, 152f), shape = ShapeSpec.Rectangle(CornerRadii.all(26f)), fill = Fill.Solid(Argb.hex(0xFFFDEEE6)))
+        fun t(name: String, frame: Frame, size: Float, weight: Int, align: Alignment9, vararg segs: TextSegment) = Layer.Text(
+            id = newId(), name = name, frame = frame, content = segs.toList(),
+            style = TextStyleSpec(size = size, weight = weight, fill = Fill.Solid(ink), align = align, autoFit = true, minSize = 9f),
+        )
+        val icon = weatherIcon().resizedTo(Frame(16f, 12f, 60f, 60f))
+        val temp = t("Temperature", Frame(84f, 10f, 100f, 44f), 38f, 700, Alignment9.CenterStart, TextSegment.Chip(DataRef.Weather(WeatherField.Temperature)))
+        val city = t("City", Frame(86f, 52f, 110f, 22f), 15f, 600, Alignment9.CenterStart, TextSegment.Chip(DataRef.Weather(WeatherField.City)))
+        val sky = t("Conditions", Frame(184f, 12f, 120f, 30f), 20f, 700, Alignment9.CenterEnd, TextSegment.Chip(DataRef.Weather(WeatherField.Condition)))
+        val hilo = t(
+            "High / low", Frame(174f, 44f, 130f, 22f), 15f, 600, Alignment9.CenterEnd,
+            TextSegment.Plain("H "), TextSegment.Chip(DataRef.Weather(WeatherField.High)), TextSegment.Plain(" / L "), TextSegment.Chip(DataRef.Weather(WeatherField.Low)),
+        )
+        val rainy = Condition.AnyOf(listOf(Sky.Rain, Sky.Thunder, Sky.Snow, Sky.Cloudy, Sky.Fog).map { Condition.Compare(DataRef.Weather(WeatherField.Sky), CompareOp.Equals, Operand.Text(it.name)) })
+        fun grey(c: Long) = listOf(VisualRule(newId(), rainy, listOf(Effect.SetFill(Fill.Solid(Argb.hex(c))))))
+        val scene = Layer.Group(
+            id = newId(), name = "Scene", frame = Frame(4f, 84f, 312f, 72f), mask = ShapeSpec.Rectangle(CornerRadii(0f, 0f, 26f, 26f)),
+            children = listOf(
+                Layer.Shape(id = newId(), name = "Sky", frame = Frame(0f, 0f, 312f, 72f), shape = ShapeSpec.Rectangle(),
+                    fill = Fill.Linear(listOf(ColorStop(0f, Argb.hex(0xFFFDEEE6)), ColorStop(1f, Argb.hex(0xFFFFE0B2))), 90f), rules = grey(0xFFE3E5EA)),
+                Layer.Shape(id = newId(), name = "Far hill", frame = Frame(-30f, 22f, 200f, 90f), shape = ShapeSpec.Blob(seed = 4, lobes = 7, wobble = 0.2f), fill = Fill.Solid(Argb.hex(0xFFE0A458)), rules = grey(0xFF9AA59A)),
+                Layer.Shape(id = newId(), name = "Near hill", frame = Frame(110f, 34f, 230f, 80f), shape = ShapeSpec.Blob(seed = 9, lobes = 7, wobble = 0.2f), fill = Fill.Solid(Argb.hex(0xFFC98B3F)), rules = grey(0xFF7E8C80)),
+                Layer.Shape(id = newId(), name = "Sea", frame = Frame(200f, 52f, 130f, 30f), shape = ShapeSpec.Rectangle(), fill = Fill.Solid(Argb.hex(0xFF1E88E5)), rules = grey(0xFF5F7E99)),
+            ),
+        )
+        return WidgetProject(id = newId(), name = "Weather card", layers = listOf(card, scene, icon, temp, city, sky, hilo))
+    }
+
+    /** Light-blue "your day": big date, weather, next event and the month, each with its own tap. */
+    fun yourDay(): WidgetProject {
+        val ink = Argb.hex(0xFF1F4E79)
+        val card = Layer.Shape(id = newId(), name = "Card", frame = Frame(4f, 4f, 312f, 152f), shape = ShapeSpec.Rectangle(CornerRadii.all(26f)), fill = Fill.Solid(Argb.hex(0xFFE3EEFA)))
+        fun t(name: String, frame: Frame, size: Float, weight: Int, vararg segs: TextSegment, align: Alignment9 = Alignment9.CenterStart) = Layer.Text(
+            id = newId(), name = name, frame = frame, content = segs.toList(),
+            style = TextStyleSpec(size = size, weight = weight, fill = Fill.Solid(ink), align = align, autoFit = true, minSize = 8f),
+        )
+        val day = t("Day", Frame(18f, 12f, 74f, 70f), 64f, 700, TextSegment.Chip(ClockParts.ref(ClockPart.Day, "d")))
+            .copy(tapAction = TapAction.OpenSystem(SystemTarget.CalendarApp))
+        val icon = weatherIcon().resizedTo(Frame(96f, 18f, 26f, 26f))
+        val temp = t("Temperature", Frame(124f, 18f, 60f, 26f), 18f, 500, TextSegment.Chip(DataRef.Weather(WeatherField.Temperature)))
+        val monthDay = t(
+            "Month, weekday", Frame(98f, 46f, 90f, 26f), 17f, 500,
+            TextSegment.Chip(ClockParts.ref(ClockPart.Month, "MMM")), TextSegment.Plain(", "), TextSegment.Chip(ClockParts.ref(ClockPart.Weekday, "EEE")),
+        )
+        val event = eventPill(bg = Argb.hex(0x1F1F4E79), ink = ink).resizedTo(Frame(16f, 94f, 166f, 50f))
+        val year = t("Year", Frame(190f, 8f, 120f, 22f), 18f, 700, TextSegment.Chip(ClockParts.ref(ClockPart.Year)), align = Alignment9.Center)
+        val grid = Layer.MonthGrid(
+            id = newId(), name = "Month calendar", frame = Frame(190f, 30f, 120f, 120f),
+            textFill = Fill.Solid(ink), headerFill = Fill.Solid(ink), todayFill = Fill.Solid(ink), todayTextFill = Fill.Solid(Argb.White),
+            textScale = 0.55f, tapAction = TapAction.OpenSystem(SystemTarget.CalendarApp),
+        )
+        return WidgetProject(id = newId(), name = "Your day", layers = listOf(card, day, icon, temp, monthDay, event, year, grid))
+    }
+
+    /** Built from elements: hexagon face, 12·3·6·9, hour and minute hands, and a date dot. */
+    fun hexAnalog(): WidgetProject {
+        val mint = Argb.hex(0xFFDDF5E6)
+        val ink = Argb.hex(0xFF2E6B47)
+        val face = Layer.Shape(id = newId(), name = "Face", frame = Frame(4f, 4f, 152f, 152f, rotation = 90f), shape = ShapeSpec.Polygon(6, 10f), fill = Fill.Solid(mint))
+        fun recolor(l: Layer, c: Argb): Layer = when (l) {
+            is Layer.Text -> l.copy(style = l.style.copy(fill = Fill.Solid(c)))
+            is Layer.Shape -> l.copy(fill = Fill.Solid(c))
+            is Layer.Group -> l.copy(children = l.children.map { recolor(it, c) })
+            else -> l
+        }
+        fun centered(l: Layer.Group) = l.copy(frame = l.frame.copy(x = 10f, y = 10f))
+        val numbers = centered(recolor(Elements.dialNumbers(140f), ink) as Layer.Group)
+        val hour = centered(recolor(Elements.hand(ClockHand.Hour, 140f), ink) as Layer.Group)
+        val minute = centered(recolor(Elements.hand(ClockHand.Minute, 140f), Argb.hex(0xFF3C8A5B)) as Layer.Group)
+        val dot = Layer.Shape(id = newId(), name = "Date dot", frame = Frame(108f, 112f, 16f, 16f), shape = ShapeSpec.Ellipse, fill = Fill.Solid(Argb.hex(0xFF3A7D96)))
+        return WidgetProject(id = newId(), name = "Hex analog", width = 160f, height = 160f, gridColumns = 2, gridRows = 2, layers = listOf(face, numbers, hour, minute, dot))
+    }
+
+    /** Built from quick-settings tile elements, laid out in a 4×2 grid on a dark card. */
+    fun bentoQuickSettings(): WidgetProject {
+        val card = Layer.Shape(id = newId(), name = "Card", frame = Frame(4f, 4f, 312f, 152f), shape = ShapeSpec.Rectangle(CornerRadii.all(28f)), fill = Fill.Solid(Argb.hex(0xFF1B1C22)))
+        val keys = listOf("qs_wifi", "qs_bt", "qs_data", "qs_torch", "qs_dnd", "qs_sound", "qs_airplane", "qs_rotate")
+        val tiles = keys.mapIndexed { i, k ->
+            val t = Elements.all.first { it.key == k }.build()
+            t.withBase(frame = t.frame.copy(x = 18f + (i % 4) * 74f, y = 12f + (i / 4) * 72f))
+        }
+        return WidgetProject(id = newId(), name = "Bento quick settings", layers = listOf(card) + tiles)
+    }
+
+    /** Built from time parts: hour and minutes stacked, the weekday in red. */
+    fun stackedClock(): WidgetProject {
+        val card = Layer.Shape(id = newId(), name = "Card", frame = Frame(4f, 4f, 152f, 152f), shape = ShapeSpec.Rectangle(CornerRadii.all(30f)), fill = Fill.Solid(Argb.hex(0xFF1B1C22)))
+        fun part(name: String, ref: DataRef, y: Float, size: Float, color: Argb, weight: Int) = Layer.Text(
+            id = newId(), name = name, frame = Frame(16f, y, 128f, size * 1.1f), content = listOf(TextSegment.Chip(ref)),
+            style = TextStyleSpec(size = size, weight = weight, fill = Fill.Solid(color), autoFit = true),
+        )
+        return WidgetProject(
+            id = newId(), name = "Stacked clock", width = 160f, height = 160f, gridColumns = 2, gridRows = 2,
+            layers = listOf(
+                card,
+                part("Hour", ClockParts.ref(ClockPart.Hour, "HH"), 18f, 52f, Argb.White, 800),
+                part("Minutes", ClockParts.ref(ClockPart.Minute), 70f, 52f, Argb.White, 800),
+                part("Weekday", ClockParts.ref(ClockPart.Weekday), 124f, 18f, Argb.hex(0xFFE53935), 600),
+            ),
+        )
+    }
+
+    /** Built from music elements: art circle, song and artist, and previous / play-pause / next. */
+    fun musicBar(): WidgetProject {
+        val red = Argb.hex(0xFFE53935)
+        val pill = Layer.Shape(id = newId(), name = "Bar", frame = Frame(4f, 6f, 312f, 68f), shape = ShapeSpec.Pill, fill = Fill.Solid(Argb.hex(0xFF1B1C22)))
+        val art = Elements.iconButton("Art", "music", null, size = 52f, bg = red).let { it.withBase(frame = it.frame.copy(x = 14f, y = 14f)) }
+        fun el(key: String) = Elements.all.first { it.key == key }.build()
+        val song = el("song").let { (it as Layer.Text).copy(frame = Frame(76f, 16f, 110f, 26f), style = it.style.copy(size = 18f, align = Alignment9.CenterStart)) }
+        val artist = el("artist").let { (it as Layer.Text).copy(frame = Frame(76f, 40f, 110f, 20f), style = it.style.copy(size = 13f, align = Alignment9.CenterStart)) }
+        val prev = el("previous").resizedTo(Frame(190f, 22f, 36f, 36f))
+        val play = el("playpause").resizedTo(Frame(228f, 16f, 48f, 48f))
+        val next = el("next").resizedTo(Frame(278f, 22f, 36f, 36f))
+        return WidgetProject(id = newId(), name = "Music bar", height = 80f, gridRows = 1, layers = listOf(pill, art, song, artist, prev, play, next))
+    }
 
     fun blank() = WidgetProject(id = newId(), name = "Blank widget")
 

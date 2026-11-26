@@ -82,7 +82,8 @@ object DataUsage {
                 when (l) {
                     is Layer.Text -> l.content.filterIsInstance<TextSegment.Chip>().forEach { out += it.data }
                     is Layer.Progress -> out += l.source
-                    is Layer.Group -> walk(l.children)
+                    is Layer.MonthGrid -> out += DataRef.Date("yyyy-MM-dd")
+                    is Layer.Group -> { if (l.spin != null) out += DataRef.Time("HH:mm"); walk(l.children) }
                     else -> Unit
                 }
             }

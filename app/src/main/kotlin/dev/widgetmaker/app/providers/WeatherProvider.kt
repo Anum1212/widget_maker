@@ -19,6 +19,8 @@ data class WeatherInfo(
     val updatedAt: Long,
     /** "manual", or the name of the weather app that sent it. */
     val source: String,
+    /** The place the weather is for ("Alicante"), or blank. */
+    val city: String = "",
 )
 
 /**
@@ -39,6 +41,7 @@ class WeatherProvider(context: Context) {
             condition = prefs.getString("condition", "") ?: "",
             updatedAt = prefs.getLong("updatedAt", 0L),
             source = prefs.getString("source", "manual") ?: "manual",
+            city = prefs.getString("city", "") ?: "",
         )
     }
 
@@ -50,6 +53,7 @@ class WeatherProvider(context: Context) {
             putString("condition", w.condition)
             putLong("updatedAt", w.updatedAt)
             putString("source", w.source)
+            putString("city", w.city)
         }.apply()
     }
 
@@ -83,6 +87,7 @@ class WeatherBroadcastReceiver : BroadcastReceiver() {
                 condition = o.optString("currentCondition", "").replaceFirstChar { it.uppercase() },
                 updatedAt = System.currentTimeMillis(),
                 source = o.optString("location", "").ifBlank { "weather app" },
+                city = o.optString("location", ""),
             )
         }.getOrNull() ?: return
         WeatherProvider(context).save(info)

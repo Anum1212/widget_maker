@@ -59,6 +59,7 @@ class StudioWidgetProvider : AppWidgetProvider() {
                     RefreshScheduler.schedule(context)
                 }
             }
+            ACTION_TORCH -> async { Torch.toggle(context) }
             ACTION_MEDIA -> {
                 val cmd = intent.getStringExtra(EXTRA_KEY)?.let { runCatching { MediaCommand.valueOf(it) }.getOrNull() } ?: return
                 sendMediaKey(context, cmd)
@@ -72,12 +73,23 @@ class StudioWidgetProvider : AppWidgetProvider() {
      * the media listener (see StudioNotificationListener) triggers the redraw.
      */
     private fun sendMediaKey(context: Context, cmd: MediaCommand) {
+        val audio = context.getSystemService(AudioManager::class.java)
+        // Volume buttons adjust the music volume and show the system volume bar.
+        val volume = when (cmd) {
+            MediaCommand.VolumeUp -> AudioManager.ADJUST_RAISE
+            MediaCommand.VolumeDown -> AudioManager.ADJUST_LOWER
+            MediaCommand.Mute -> AudioManager.ADJUST_TOGGLE_MUTE
+            else -> null
+        }
+        if (volume != null) {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, volume, AudioManager.FLAG_SHOW_UI)
+            return
+        }
         val code = when (cmd) {
-            MediaCommand.PlayPause -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
             MediaCommand.Next -> KeyEvent.KEYCODE_MEDIA_NEXT
             MediaCommand.Previous -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
         }
-        val audio = context.getSystemService(AudioManager::class.java)
         val t = SystemClock.uptimeMillis()
         audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
         audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0))
@@ -96,6 +108,7 @@ class StudioWidgetProvider : AppWidgetProvider() {
         const val EXTRA_KEY = "key"
         const val EXTRA_PROJECT = "project"
         const val ACTION_PINNED = "dev.widgetmaker.studio.PINNED"
+        const val ACTION_TORCH = "dev.widgetmaker.studio.TORCH"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         /** Called after every save: redraw now (forced, since the design changed) and re-plan the next tick. */

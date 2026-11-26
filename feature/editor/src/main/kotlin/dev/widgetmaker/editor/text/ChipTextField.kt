@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ToggleOn
@@ -96,6 +98,8 @@ fun DataRef.chipColor(): Color = when (this) {
     is DataRef.Weather -> StudioColors.ChipWeather
     is DataRef.NowPlaying -> StudioColors.ChipMedia
     is DataRef.Calendar -> StudioColors.ChipCalendar
+    is DataRef.Device -> StudioColors.ChipState
+    DataRef.Steps -> StudioColors.ChipSteps
     is DataRef.WidgetState -> StudioColors.ChipState
 }
 
@@ -106,6 +110,8 @@ fun DataRef.icon(): ImageVector = when (this) {
     is DataRef.Weather -> Icons.Rounded.WbSunny
     is DataRef.NowPlaying -> Icons.Rounded.MusicNote
     is DataRef.Calendar -> Icons.Rounded.Event
+    is DataRef.Device -> Icons.Rounded.Tune
+    DataRef.Steps -> Icons.AutoMirrored.Rounded.DirectionsWalk
     is DataRef.WidgetState -> Icons.Rounded.ToggleOn
 }
 
@@ -142,12 +148,17 @@ val InsertableData: List<DataRef> = listOf(
     DataRef.Time("h:mm a"),
     DataRef.Date("EEE, MMM d"),
     DataRef.Battery(BatteryField.Percent),
+    DataRef.Steps,
     DataRef.Weather(WeatherField.Temperature),
     DataRef.NowPlaying(MediaField.Title),
     DataRef.NowPlaying(MediaField.Artist),
     DataRef.Calendar(CalendarField.Title),
     DataRef.Calendar(CalendarField.When),
     DataRef.Weather(WeatherField.Condition),
+    DataRef.Date("EEEE"),
+    DataRef.Date("MMMM"),
+    DataRef.Date("yyyy"),
+    DataRef.NowPlaying(MediaField.Position),
 )
 
 /**

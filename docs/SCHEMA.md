@@ -24,7 +24,10 @@ sealed Layer                                  // common: id, name, frame, visibl
  ├─ "text"   Layer.Text(content: List<TextSegment>, style: TextStyleSpec)            //  rules[],
  ├─ "image"  Layer.Image(assetId, fit, mask?: ShapeSpec, cornerRadii)                //  tapAction?
  ├─ "progress" Layer.Progress(source: DataRef, min, max, style: ProgressStyle, shape, track?, fill)
- └─ "group"  Layer.Group(children[], layout: GroupLayout, mask?: ShapeSpec)
+ ├─ "icon"   Layer.Icon(icon: IconSet key, fill)                                  // element library
+ ├─ "monthgrid" Layer.MonthGrid(font, weight, textFill, headerFill, todayFill, todayTextFill,
+ │              weekStart: Sunday|Monday, showHeader, textScale)                   // this month, today circled
+ └─ "group"  Layer.Group(children[], layout: GroupLayout, mask?: ShapeSpec, spin?: Hour|Minute|Second)
 
 sealed ProgressStyle
  ├─ "bar"(direction: LeftToRight|RightToLeft|BottomToTop|TopToBottom)   // fills the inside of `shape`
@@ -35,7 +38,7 @@ Frame(x, y, width, height, rotation)          // rotation: clockwise degrees aro
 sealed ShapeSpec
  ├─ "rect"(corners: CornerRadii)  ├─ "ellipse"   ├─ "squircle"(exponent)  ├─ "pill"
  ├─ "polygon"(sides, cornerRadius) ├─ "star"(points, innerRatio, cornerRadius)
- ├─ "arch"(bottomRadius)          └─ "blob"(seed, lobes, wobble)
+ ├─ "arch"(bottomRadius)          ├─ "blob"(seed, lobes, wobble)  └─ "cookie"(bumps, depth)
 CornerRadii(topStart, topEnd, bottomEnd, bottomStart)
 BooleanOp(op: Merge|Cutout|Intersect|Exclude, shape, frame)    // → android.graphics.Path.Op
 
@@ -58,8 +61,10 @@ sealed TextSegment  ├─ "text"(text)  └─ "chip"(data: DataRef)
 sealed DataRef                                                 // the "data chips"
  ├─ "time"(pattern: "HH:mm" 24h · "h:mm a" 12h with AM/PM · "a" AM/PM alone)
  ├─ "date"(pattern)  ├─ "battery"(field: Percent|Charging)
- ├─ "weather"(field, unit: Celsius|Fahrenheit)  ├─ "media"(field: Title|Artist|Album|IsPlaying)
- ├─ "calendar"(field: Title|StartTime|When|MinutesUntil)                 // Milestone 3
+ ├─ "weather"(field: Temperature|Condition|High|Low|Sky|City, unit: Celsius|Fahrenheit)   // Sky: Clear|PartlyCloudy|Cloudy|Rain|Thunder|Snow|Fog
+ ├─ "media"(field: Title|Artist|Album|IsPlaying|Position|Duration|Progress)
+ ├─ "calendar"(field: Title|StartTime|StartTime24|When|MinutesUntil)                 // Milestone 3
+ ├─ "steps"  ├─ "device"(field: WifiOn|AirplaneOn|DoNotDisturb|RingerMode|DarkMode|AutoRotate|LocationOn|BatterySaver)
  └─ "state"(key)
 
 VisualRule(id, condition: Condition, effects: List<Effect>, enabled)
@@ -71,7 +76,9 @@ sealed Effect
  ├─ "fill"(fill)  ├─ "strokeColor"(color)  ├─ "opacity"  ├─ "visible"  ├─ "rotation"  └─ "offset"(dx, dy)
 
 sealed TapAction
- ├─ "launchApp"(packageName)  ├─ "toggle"(key)  ├─ "media"(PlayPause|Next|Previous)  └─ "openEditor"
+ ├─ "launchApp"(packageName)  ├─ "toggle"(key)  ├─ "media"(PlayPause|Next|Previous|VolumeUp|VolumeDown|Mute)
+ ├─ "system"(target: Wifi|Bluetooth|MobileData|Volume|DoNotDisturb|Airplane|Location|Display|BatterySaver|Alarms|CalendarApp)
+ ├─ "flashlight"  └─ "openEditor"
 ```
 
 ## How the parts fit together

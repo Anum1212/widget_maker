@@ -1,0 +1,53 @@
+package dev.widgetmaker.app.widget
+
+import android.content.Context
+import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.AlarmClock
+import android.provider.Settings
+import dev.widgetmaker.model.SystemTarget
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Where a quick-settings tile goes. Since Android 10, apps can't switch Wi-Fi, Bluetooth or mobile
+ * data themselves, so tiles open the system's own panel (a pop-up on 10+) or settings screen.
+ */
+object SystemIntents {
+    fun forTarget(target: SystemTarget): Intent = when (target) {
+        SystemTarget.Wifi -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_WIFI) else Intent(Settings.ACTION_WIFI_SETTINGS)
+        SystemTarget.Bluetooth -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+        SystemTarget.MobileData -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) else Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)
+        SystemTarget.Volume -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_VOLUME) else Intent(Settings.ACTION_SOUND_SETTINGS)
+        SystemTarget.DoNotDisturb -> Intent("android.settings.ZEN_MODE_SETTINGS")
+        SystemTarget.Airplane -> Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+        SystemTarget.Location -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+        SystemTarget.Display -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
+        SystemTarget.BatterySaver -> Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+        SystemTarget.Alarms -> Intent(AlarmClock.ACTION_SHOW_ALARMS)
+        SystemTarget.CalendarApp -> Intent(Intent.ACTION_VIEW, android.net.Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis()))
+    }
+}
+
+/** Flashlight toggle. No permission is needed to switch the torch. */
+object Torch {
+    suspend fun toggle(context: Context) {
+        val cm = context.getSystemService(CameraManager::class.java) ?: return
+        val id = runCatching {
+            cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+        }.getOrNull() ?: return
+        // The current state only arrives through a callback, which fires right after registering.
+        val state = CompletableDeferred<Boolean>()
+        val cb = object : CameraManager.TorchCallback() {
+            override fun onTorchModeChanged(cameraId: String, enabled: Boolean) { if (cameraId == id) state.complete(enabled) }
+        }
+        cm.registerTorchCallback(cb, Handler(Looper.getMainLooper()))
+        val on = withTimeoutOrNull(600) { state.await() } ?: false
+        cm.unregisterTorchCallback(cb)
+        runCatching { cm.setTorchMode(id, !on) }
+    }
+}

@@ -53,6 +53,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import dev.widgetmaker.model.Alignment9
 
 /** A one-sentence, plain-English explainer with an optional mini diagram, opened from a small `?`. */
@@ -120,7 +123,7 @@ fun ThumbnailTile(label: String, selected: Boolean, onClick: () -> Unit, size: D
             shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.size(size * scale),
+            modifier = Modifier.size(size * scale).semantics { this.selected = selected; contentDescription = label },
         ) { Box(contentAlignment = Alignment.Center) { content() } }
         Spacer(Modifier.height(4.dp))
         Text(

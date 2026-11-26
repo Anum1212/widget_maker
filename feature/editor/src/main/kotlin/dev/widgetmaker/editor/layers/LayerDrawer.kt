@@ -1,7 +1,10 @@
 package dev.widgetmaker.editor.layers
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +67,7 @@ private val RowHeight = 60.dp
  * layer among its siblings.
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun LayerDrawer(state: EditorState, vm: EditorViewModel, modifier: Modifier = Modifier) {
     val rows = remember(state.project.layers) { LayerTree.flatten(state.project.layers) }
     val rowPx = with(LocalDensity.current) { RowHeight.toPx() }
@@ -85,7 +89,7 @@ fun LayerDrawer(state: EditorState, vm: EditorViewModel, modifier: Modifier = Mo
                 items(rows, key = { it.layer.id }) { row ->
                     val l = row.layer
                     val isDragging = draggingId == l.id
-                    val selected = state.selectedId == l.id
+                    val selected = l.id in state.selectionIds
                     val inAutoLayout = row.parentId?.let { (LayerTree.find(state.project.layers, it) as? Layer.Group)?.layout != GroupLayout.Freeform } ?: false
                     Row(
                         Modifier
@@ -101,7 +105,12 @@ fun LayerDrawer(state: EditorState, vm: EditorViewModel, modifier: Modifier = Mo
                                     else -> MaterialTheme.colorScheme.surfaceContainer
                                 },
                             )
-                            .clickable { vm.select(l.id) }
+                            .combinedClickable(
+                                onClickLabel = "Select", onLongClickLabel = if (selected) "Remove from selection" else "Add to selection",
+                                onLongClick = { vm.toggleInSelection(l.id) },
+                                onClick = { vm.select(l.id) },
+                            )
+                            .semantics { stateDescription = if (selected) "Selected" else "Not selected" }
                             .padding(start = (8 + row.depth * 18).dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -132,10 +141,10 @@ fun LayerDrawer(state: EditorState, vm: EditorViewModel, modifier: Modifier = Mo
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                             )
                         }
-                        IconButton(onClick = { vm.toggleVisible(l.id) }, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = { vm.toggleVisible(l.id) }, modifier = Modifier.size(48.dp)) {
                             Icon(if (l.visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (l.visible) "Hide" else "Show")
                         }
-                        IconButton(onClick = { vm.toggleLocked(l.id) }, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = { vm.toggleLocked(l.id) }, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 if (l.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (l.locked) "Unlock" else "Lock",
                                 tint = if (l.locked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -153,6 +162,8 @@ private fun kindLabel(l: Layer, inAuto: Boolean): String = when (l) {
     is Layer.Shape -> "Shape"
     is Layer.Text -> "Text"
     is Layer.Image -> "Image"
+    is Layer.Icon -> "Icon · ${l.icon}"
+    is Layer.MonthGrid -> "Month calendar"
     is Layer.Progress -> if (l.style is dev.widgetmaker.model.ProgressStyle.Ring) "Progress ring" else "Progress bar"
     is Layer.Group -> when (l.layout) {
         GroupLayout.Freeform -> "Freeform Group · ${l.children.size}"

@@ -11,14 +11,14 @@ import org.junit.Test
 class Milestone5Test {
 
     @Test fun everyTemplateBuildsFreshAndRoundTrips() {
-        assertEquals(8, Templates.gallery.size)
+        assertEquals(14, Templates.gallery.size)
         assertEquals(Templates.gallery.size, Templates.gallery.map { it.key }.toSet().size)
         for (t in Templates.gallery) {
             val a = t.build()
             val b = t.build()
             assertNotEquals("${t.key} must build fresh ids", a.id, b.id)
             assertEquals(t.key, a, WidgetJson.decode(WidgetJson.encode(a)))
-            assertEquals(t.key, t.gridColumns.toFloat() / t.gridRows, (a.width / a.height).let { if (t.key == "battery") 4f else it }, 0.01f)
+            assertEquals(t.key, t.gridColumns.toFloat() / t.gridRows, (a.width / a.height).let { if (t.key == "battery" || t.key == "musicbar") 4f else it }, 0.01f)
         }
     }
 

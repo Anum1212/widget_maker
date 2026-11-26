@@ -80,6 +80,7 @@ object ShapePaths {
             }
             is ShapeSpec.Arch -> arch(p, w, h, spec.bottomRadius)
             is ShapeSpec.Blob -> blob(p, w, h, spec)
+            is ShapeSpec.Cookie -> cookie(p, w, h, spec)
         }
         return p
     }
@@ -138,6 +139,22 @@ object ShapePaths {
         if (br > 0f) p.quadTo(w, h, w - br, h) else p.lineTo(w, h)
         p.lineTo(br, h)
         if (br > 0f) p.quadTo(0f, h, 0f, h - br) else p.lineTo(0f, h)
+        p.close()
+    }
+
+    /** Circle whose radius rises and falls [bumps] times: a smooth scalloped "cookie". */
+    private fun cookie(p: Path, w: Float, h: Float, spec: ShapeSpec.Cookie) {
+        val n = spec.bumps.coerceIn(3, 24)
+        val depth = spec.depth.coerceIn(0f, 0.3f)
+        val steps = 240
+        for (i in 0..steps) {
+            val t = 2 * PI * i / steps
+            // 1 at the bump tips, 1 - depth in the valleys; starts with a bump at the top.
+            val r = 1f - depth * (1f - cos(n * (t + PI / 2)).toFloat()) / 2f
+            val x = w / 2f + (w / 2f) * r * cos(t).toFloat()
+            val y = h / 2f + (h / 2f) * r * sin(t).toFloat()
+            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        }
         p.close()
     }
 

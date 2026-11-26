@@ -36,7 +36,8 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val layerPaint = Paint()
-    private val text = TextRenderer(assets)
+    private val cache = RenderCache()
+    private val text = TextRenderer(assets, cache)
 
     /**
      * Draws [project] with its top-left at the canvas origin, [scale] px per design unit.
@@ -54,7 +55,8 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     fun drawLayer(canvas: Canvas, layer: Layer, data: DataSnapshot) {
         val l = RuleEngine.apply(layer, data)
         if (!l.visible || l.opacity <= 0f) return
-        val f = l.frame
+        // Clock-hand groups turn with the live time, on top of their own rotation.
+        val f = (l as? Layer.Group)?.spin?.let { hand -> l.frame.copy(rotation = l.frame.rotation + hand.angle(data)) } ?: l.frame
         val save = canvas.save()
         canvas.translate(f.centerX, f.centerY)
         if (f.rotation != 0f) canvas.rotate(f.rotation)
@@ -81,6 +83,8 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
             is Layer.Text -> text.draw(canvas, l, data)
             is Layer.Image -> drawImage(canvas, l)
             is Layer.Progress -> drawProgress(canvas, l, data)
+            is Layer.Icon -> drawIcon(canvas, l)
+            is Layer.MonthGrid -> drawMonthGrid(canvas, l, data)
             is Layer.Group -> drawGroup(canvas, l, data)
         }
         canvas.restoreToCount(save)
@@ -89,7 +93,7 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     private fun drawShape(canvas: Canvas, layer: Layer.Shape) {
         val w = layer.frame.width
         val h = layer.frame.height
-        val path = ShapePaths.forLayer(layer)
+        val path = cache.layerPath(layer)
         val fill = layer.fill
 
         if (layer.shadows.isNotEmpty()) {
@@ -102,13 +106,13 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
 
         if (fill != null) {
             fillPaint.style = Paint.Style.FILL
-            FillShaders.applyTo(fillPaint, fill, w, h)
+            cache.fill(fillPaint, fill, w, h)
             canvas.drawPath(path, fillPaint)
         }
 
         layer.stroke?.let { st ->
             if (st.width <= 0f) return@let
-            FillShaders.applyTo(strokePaint, st.fill, w, h)
+            cache.fill(strokePaint, st.fill, w, h)
             strokePaint.pathEffect = if (st.dash.size >= 2) DashPathEffect(st.dash.toFloatArray(), 0f) else null
             val save = canvas.save()
             when (st.align) {
@@ -139,8 +143,8 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         val h = layer.frame.height
         val save = canvas.save()
         val mask = layer.mask
-        if (mask != null) canvas.clipPath(ShapePaths.build(mask, w, h))
-        else if (layer.cornerRadii.max > 0f) canvas.clipPath(ShapePaths.build(dev.widgetmaker.model.ShapeSpec.Rectangle(layer.cornerRadii), w, h))
+        if (mask != null) canvas.clipPath(cache.shapePath(mask, w, h))
+        else if (layer.cornerRadii.max > 0f) canvas.clipPath(cache.shapePath(dev.widgetmaker.model.ShapeSpec.Rectangle(layer.cornerRadii), w, h))
         val bmp = assets.image(layer.assetId)
         if (bmp == null) drawPlaceholder(canvas, w, h) else canvas.drawBitmap(bmp, null, fitRect(bmp, w, h, layer.fit), fillPaint.apply { shader = null; color = -1 })
         canvas.restoreToCount(save)
@@ -157,7 +161,7 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     }
 
     private fun drawPlaceholder(canvas: Canvas, w: Float, h: Float) {
-        FillShaders.applyTo(fillPaint, Fill.Solid(dev.widgetmaker.model.Argb.hex(0x33FFFFFF)), w, h)
+        cache.fill(fillPaint, Fill.Solid(dev.widgetmaker.model.Argb.hex(0x33FFFFFF)), w, h)
         canvas.drawRect(0f, 0f, w, h, fillPaint)
     }
 
@@ -168,10 +172,10 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         val frac = layer.fraction(data)
         when (val s = layer.style) {
             is ProgressStyle.Bar -> {
-                val path = ShapePaths.build(layer.shape, w, h)
+                val path = cache.shapePath(layer.shape, w, h)
                 layer.track?.let {
                     fillPaint.style = Paint.Style.FILL
-                    FillShaders.applyTo(fillPaint, it, w, h)
+                    cache.fill(fillPaint, it, w, h)
                     canvas.drawPath(path, fillPaint)
                 }
                 if (frac <= 0f) return
@@ -184,7 +188,7 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
                     FillDirection.TopToBottom -> RectF(0f, 0f, w, h * frac)
                 }
                 fillPaint.style = Paint.Style.FILL
-                FillShaders.applyTo(fillPaint, layer.fill, w, h)
+                cache.fill(fillPaint, layer.fill, w, h)
                 canvas.drawRect(r, fillPaint)
                 canvas.restoreToCount(save)
             }
@@ -195,11 +199,11 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
                 strokePaint.strokeWidth = t
                 strokePaint.strokeCap = if (s.roundCaps) Paint.Cap.ROUND else Paint.Cap.BUTT
                 layer.track?.let {
-                    FillShaders.applyTo(strokePaint, it, w, h)
+                    cache.fill(strokePaint, it, w, h)
                     canvas.drawArc(oval, s.startAngle, s.sweep, false, strokePaint)
                 }
                 if (frac > 0f) {
-                    FillShaders.applyTo(strokePaint, layer.fill, w, h)
+                    cache.fill(strokePaint, layer.fill, w, h)
                     canvas.drawArc(oval, s.startAngle, s.sweep * frac, false, strokePaint)
                 }
                 strokePaint.strokeCap = Paint.Cap.BUTT
@@ -207,8 +211,64 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         }
     }
 
+    private val gridText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { textAlign = Paint.Align.CENTER }
+
+    /**
+     * Month calendar: a header row of weekday initials, then the month's days in a 7-column grid,
+     * with today drawn inside a circle. The month comes from the live date, so previews work too.
+     */
+    private fun drawMonthGrid(canvas: Canvas, layer: Layer.MonthGrid, data: DataSnapshot) {
+        val today = runCatching { java.time.LocalDate.parse(data.resolve(dev.widgetmaker.model.DataRef.Date("yyyy-MM-dd")).text) }
+            .getOrElse { java.time.LocalDate.now() }
+        val cells = dev.widgetmaker.model.MonthCalendar.cells(today.year, today.monthValue, layer.weekStart)
+        val rows = cells.size / 7 + if (layer.showHeader) 1 else 0
+        val w = layer.frame.width
+        val h = layer.frame.height
+        val cw = w / 7f
+        val ch = h / rows
+        gridText.typeface = assets.typeface(layer.font, layer.weight, false)
+        gridText.textSize = ch * layer.textScale.coerceIn(0.2f, 0.9f)
+        val fm = gridText.fontMetrics
+        val baseline = ch / 2f - (fm.ascent + fm.descent) / 2f
+        var row = 0
+        if (layer.showHeader) {
+            cache.fill(gridText, layer.headerFill, w, h)
+            gridText.typeface = assets.typeface(layer.font, (layer.weight + 200).coerceAtMost(900), false)
+            dev.widgetmaker.model.MonthCalendar.header(layer.weekStart).forEachIndexed { i, s -> canvas.drawText(s, cw * (i + 0.5f), baseline, gridText) }
+            gridText.typeface = assets.typeface(layer.font, layer.weight, false)
+            row = 1
+        }
+        cells.forEachIndexed { i, day ->
+            if (day == null) return@forEachIndexed
+            val cx = cw * (i % 7 + 0.5f)
+            val top = ch * (row + i / 7)
+            if (day == today.dayOfMonth) {
+                cache.fill(fillPaint, layer.todayFill, w, h)
+                fillPaint.style = Paint.Style.FILL
+                canvas.drawCircle(cx, top + ch / 2f, min(cw, ch) * 0.46f, fillPaint)
+                cache.fill(gridText, layer.todayTextFill, w, h)
+            } else cache.fill(gridText, layer.textFill, w, h)
+            canvas.drawText(day.toString(), cx, top + baseline, gridText)
+        }
+    }
+
+    /** An [IconSet] icon, scaled from its 24×24 grid to fit the frame (centered, aspect kept). */
+    private fun drawIcon(canvas: Canvas, layer: Layer.Icon) {
+        val path = cache.iconPath(layer.icon) ?: return
+        val w = layer.frame.width
+        val h = layer.frame.height
+        val s = min(w, h) / 24f
+        val save = canvas.save()
+        canvas.translate((w - 24f * s) / 2f, (h - 24f * s) / 2f)
+        canvas.scale(s, s)
+        fillPaint.style = Paint.Style.FILL
+        cache.fill(fillPaint, layer.fill, 24f, 24f)
+        canvas.drawPath(path, fillPaint)
+        canvas.restoreToCount(save)
+    }
+
     private fun drawGroup(canvas: Canvas, group: Layer.Group, data: DataSnapshot) {
-        group.mask?.let { canvas.clipPath(ShapePaths.build(it, group.frame.width, group.frame.height)) }
+        group.mask?.let { canvas.clipPath(cache.shapePath(it, group.frame.width, group.frame.height)) }
         for (child in LayoutEngine.arrange(group)) drawLayer(canvas, child, data)
     }
 

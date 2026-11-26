@@ -105,6 +105,49 @@ sealed interface Layer {
         }
     }
 
+    /**
+     * A month calendar: weekday header plus the days of the current month, with today marked.
+     * It follows the live date, so it rolls over by itself at the start of each month.
+     */
+    @Serializable @SerialName("monthgrid")
+    data class MonthGrid(
+        override val id: String,
+        override val name: String = "Month",
+        override val frame: Frame,
+        val font: FontRef = FontRef.BuiltIn(),
+        val weight: Int = 500,
+        val textFill: Fill = Fill.Solid(Argb.White),
+        val headerFill: Fill = Fill.Solid(Argb.hex(0xB3FFFFFF)),
+        val todayFill: Fill = Fill.Solid(Argb.hex(0xFFE53935)),
+        val todayTextFill: Fill = Fill.Solid(Argb.White),
+        val weekStart: WeekStart = WeekStart.Sunday,
+        val showHeader: Boolean = true,
+        /** Day text size as a share of the cell height. */
+        val textScale: Float = 0.5f,
+        override val visible: Boolean = true,
+        override val locked: Boolean = false,
+        override val opacity: Float = 1f,
+        override val blendMode: BlendMode = BlendMode.Normal,
+        override val rules: List<VisualRule> = emptyList(),
+        override val tapAction: TapAction? = null,
+    ) : Layer
+
+    /** A built-in vector icon from [IconSet], fitted into the frame and painted with [fill]. */
+    @Serializable @SerialName("icon")
+    data class Icon(
+        override val id: String,
+        override val name: String = "Icon",
+        override val frame: Frame,
+        val icon: String = "play",
+        val fill: Fill = Fill.Solid(Argb.White),
+        override val visible: Boolean = true,
+        override val locked: Boolean = false,
+        override val opacity: Float = 1f,
+        override val blendMode: BlendMode = BlendMode.Normal,
+        override val rules: List<VisualRule> = emptyList(),
+        override val tapAction: TapAction? = null,
+    ) : Layer
+
     @Serializable @SerialName("group")
     data class Group(
         override val id: String,
@@ -114,6 +157,8 @@ sealed interface Layer {
         val layout: GroupLayout = GroupLayout.Freeform,
         /** "Fit Inside Shape": children are clipped to this shape drawn over the group's frame. */
         val mask: ShapeSpec? = null,
+        /** Turns the whole group like a clock hand. Put the hand in a group the size of the dial, pointing up. */
+        val spin: ClockHand? = null,
         override val visible: Boolean = true,
         override val locked: Boolean = false,
         override val opacity: Float = 1f,
@@ -158,6 +203,8 @@ fun Layer.withBase(
     is Layer.Image -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
     is Layer.Progress -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
     is Layer.Group -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
+    is Layer.Icon -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
+    is Layer.MonthGrid -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
 }
 
 /** Plain text of a text layer with chips resolved. */
@@ -219,6 +266,8 @@ fun Layer.withRules(rules: List<VisualRule>): Layer = when (this) {
     is Layer.Image -> copy(rules = rules)
     is Layer.Progress -> copy(rules = rules)
     is Layer.Group -> copy(rules = rules)
+    is Layer.Icon -> copy(rules = rules)
+    is Layer.MonthGrid -> copy(rules = rules)
 }
 
 fun Layer.withTapAction(action: TapAction?): Layer = when (this) {
@@ -227,4 +276,43 @@ fun Layer.withTapAction(action: TapAction?): Layer = when (this) {
     is Layer.Image -> copy(tapAction = action)
     is Layer.Progress -> copy(tapAction = action)
     is Layer.Group -> copy(tapAction = action)
+    is Layer.Icon -> copy(tapAction = action)
+    is Layer.MonthGrid -> copy(tapAction = action)
+}
+
+/** Which clock hand a spinning group is. 0° points up (12 o'clock). */
+@Serializable
+enum class ClockHand(val label: String) {
+    Hour("Hour hand"), Minute("Minute hand"), Second("Second hand");
+
+    /** The hand's angle right now, from the live time. */
+    fun angle(data: DataSnapshot): Float {
+        val hours = data.resolve(DataRef.Time("HH:mm")).number ?: 0.0 // 13.5 = 1:30 PM
+        val minutes = (hours - kotlin.math.floor(hours)) * 60.0
+        val seconds = data.resolve(DataRef.Time("s")).text.toDoubleOrNull() ?: 0.0
+        return when (this) {
+            Hour -> ((hours % 12.0) * 30.0).toFloat()
+            Minute -> ((minutes + seconds / 60.0) * 6.0).toFloat()
+            Second -> (seconds * 6.0).toFloat()
+        }
+    }
+}
+
+@Serializable enum class WeekStart { Sunday, Monday }
+
+/** Month grid layout, kept pure so it can be tested without Android. */
+object MonthCalendar {
+    /** Day numbers in reading order, with null for the blank cells before the 1st. Always whole weeks. */
+    fun cells(year: Int, month: Int, weekStart: WeekStart): List<Int?> {
+        val first = java.time.LocalDate.of(year, month, 1)
+        val days = first.lengthOfMonth()
+        val dow = first.dayOfWeek.value % 7 // Sunday = 0
+        val lead = if (weekStart == WeekStart.Sunday) dow else (dow + 6) % 7
+        val total = ((lead + days + 6) / 7) * 7
+        return List(total) { i -> (i - lead + 1).takeIf { it in 1..days } }
+    }
+
+    /** Weekday initials in column order. */
+    fun header(weekStart: WeekStart): List<String> =
+        if (weekStart == WeekStart.Sunday) listOf("S", "M", "T", "W", "T", "F", "S") else listOf("M", "T", "W", "T", "F", "S", "S")
 }

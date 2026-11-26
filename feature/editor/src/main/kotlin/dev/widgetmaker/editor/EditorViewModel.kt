@@ -82,8 +82,15 @@ data class EditorState(
     val previewOverrides: Map<DataRef, DataValue> = emptyMap(),
     /** A short message for a snackbar (import failures and similar). */
     val message: String? = null,
+    /** Multi-select: siblings of [selectedId] that are also selected (long-press, marquee or the layer drawer). */
+    val extraSelectedIds: Set<String> = emptySet(),
+    /** Rulers along the top and left of the canvas. */
+    val showRulers: Boolean = true,
 ) {
     val selected: Layer? get() = selectedId?.let { LayerTree.find(project.layers, it) }
+    /** The primary selection first, then the extra layers (all siblings). */
+    val selectionIds: List<String> get() = listOfNotNull(selectedId) + extraSelectedIds
+    val isMulti: Boolean get() = selectedId != null && extraSelectedIds.isNotEmpty()
 }
 
 @OptIn(FlowPreview::class)
@@ -168,10 +175,11 @@ class EditorViewModel(
 
     // ---- Selection & chrome ---------------------------------------------------------------
 
-    fun select(id: String?) = _state.update { it.copy(selectedId = id) }
+    fun select(id: String?) = _state.update { it.copy(selectedId = id, extraSelectedIds = emptySet()) }
     fun requestTextEdit() = _state.update { it.copy(editTextRequest = it.editTextRequest + 1, panelTabs = it.panelTabs + ("Text" to 0)) }
     fun setPanelTab(kind: String, index: Int) = _state.update { it.copy(panelTabs = it.panelTabs + (kind to index)) }
     fun setLayersOpen(open: Boolean) = _state.update { it.copy(layersOpen = open) }
+    fun toggleRulers() = _state.update { it.copy(showRulers = !it.showRulers) }
     fun setWallpaperMode(mode: WallpaperMode) = _state.update { it.copy(wallpaperMode = mode) }
 
     fun hitTest(p: Vec2, slopUnits: Float): Placed? = LayerTree.hitTest(_state.value.project.layers, p, slopUnits)
@@ -180,12 +188,15 @@ class EditorViewModel(
 
     private var gestureBase: WidgetProject? = null
     private var gestureStart: Placed? = null
+    /** Every layer moving together in this gesture (one, or the whole multi-selection). */
+    private var gestureGroup: List<Placed> = emptyList()
 
     fun beginGesture(kind: Interaction) {
         val s = _state.value
         val id = s.selectedId ?: return
         gestureBase = s.project
         gestureStart = LayerTree.place(s.project.layers, id)
+        gestureGroup = s.selectionIds.mapNotNull { LayerTree.place(s.project.layers, it) }.filter { !it.layer.locked }
         _state.update { it.copy(interaction = kind) }
     }
 
@@ -197,6 +208,7 @@ class EditorViewModel(
         }
         gestureBase = null
         gestureStart = null
+        gestureGroup = emptyList()
         _state.update { it.copy(interaction = Interaction.None, guides = emptyList()) }
         syncHistoryFlags()
     }
@@ -214,26 +226,35 @@ class EditorViewModel(
     /** [total] is the drag offset in canvas units since the gesture began. */
     fun dragMove(total: Vec2, snapThreshold: Float, snapEnabled: Boolean = true) {
         val start = gestureStart ?: return
+        val movers = gestureGroup.ifEmpty { listOf(start) }
         val parent = start.parent
         if (parent != null && parent.layout != GroupLayout.Freeform) return // auto layout owns positions
-        val inv = start.parentWorld.inverse()
-        val local = inv.mapVector(total)
-        val proposed = start.layer.frame.translated(local.x, local.y)
-        if (!snapEnabled) return setSelectedFrame(proposed)
+        val local = start.parentWorld.inverse().mapVector(total)
+        val ids = movers.map { it.layer.id }.toSet()
 
-        val project = _state.value.project
-        val siblings = (parent?.children ?: project.layers)
-            .filter { it.id != start.layer.id && it.visible }
-            .map { it.frame.bounds() }
-        val container = parent?.let { Rect(0f, 0f, it.frame.width, it.frame.height) } ?: Rect(0f, 0f, project.width, project.height)
-        val snap = SnapEngine.snapMove(proposed.bounds(), siblings, container, snapThreshold)
-        val pw = start.parentWorld
-        val guides = snap.guides.map { g ->
-            val a = pw.map(Vec2(g.x1, g.y1))
-            val b = pw.map(Vec2(g.x2, g.y2))
-            g.copy(x1 = a.x, y1 = a.y, x2 = b.x, y2 = b.y)
+        // The selection snaps as one box: its union bounds against everything else.
+        var dx = local.x
+        var dy = local.y
+        var guides = emptyList<Guide>()
+        if (snapEnabled) {
+            val project = _state.value.project
+            val siblings = (parent?.children ?: project.layers).filter { it.id !in ids && it.visible }.map { it.frame.bounds() }
+            val container = parent?.let { Rect(0f, 0f, it.frame.width, it.frame.height) } ?: Rect(0f, 0f, project.width, project.height)
+            val union = dev.widgetmaker.model.geometry.Arrange.union(movers.map { it.layer.frame.translated(local.x, local.y).bounds() })
+            val snap = SnapEngine.snapMove(union, siblings, container, snapThreshold)
+            dx += snap.dx
+            dy += snap.dy
+            val pw = start.parentWorld
+            guides = snap.guides.map { g ->
+                val a = pw.map(Vec2(g.x1, g.y1))
+                val b = pw.map(Vec2(g.x2, g.y2))
+                g.copy(x1 = a.x, y1 = a.y, x2 = b.x, y2 = b.y)
+            }
         }
-        setSelectedFrame(proposed.translated(snap.dx, snap.dy), guides)
+        val moved = movers.associate { it.layer.id to it.layer.withBase(frame = it.layer.frame.translated(dx, dy)) }
+        _state.update { s ->
+            s.copy(project = s.project.copy(layers = moved.entries.fold(s.project.layers) { acc, (id, l) -> LayerTree.update(acc, id) { l } }), guides = guides)
+        }
     }
 
     fun dragResize(corner: Corner, pointer: Vec2, keepAspect: Boolean) {
@@ -286,6 +307,9 @@ class EditorViewModel(
 
     // ---- Layer operations -----------------------------------------------------------------
 
+    /** Drops a ready-made element (from the element library) in the middle of the canvas. */
+    fun addLayer(layer: Layer) = insertCentered(layer)
+
     private fun insertCentered(layer: Layer, alsoChange: (WidgetProject) -> WidgetProject = { it }) {
         val p = _state.value.project
         val f = layer.frame
@@ -321,20 +345,22 @@ class EditorViewModel(
     }
 
     fun deleteSelected() {
-        val id = _state.value.selectedId ?: return
-        editProject { it.copy(layers = LayerTree.remove(it.layers, id)) }
+        val ids = _state.value.selectionIds.ifEmpty { return }
+        editProject { p -> p.copy(layers = ids.fold(p.layers) { acc, id -> LayerTree.remove(acc, id) }) }
         select(null)
     }
 
+    /** Duplicates the selection (one or many) just above the originals, nudged down-right. */
     fun duplicateSelected() {
         val s = _state.value
-        val layer = s.selected ?: return
-        val copy = deepCopy(layer).withBase(frame = layer.frame.translated(12f, 12f), name = "${layer.name} copy")
-        val parentId = LayerTree.parentIdOf(s.project.layers, layer.id).getOrNull()
-        val siblings = LayerTree.siblingsOf(s.project.layers, layer.id) ?: return
-        val index = siblings.indexOfFirst { it.id == layer.id } + 1
-        editProject { it.copy(layers = LayerTree.insert(it.layers, parentId, index, copy)) }
-        select(copy.id)
+        val ids = s.selectionIds.ifEmpty { return }
+        val parentId = LayerTree.parentIdOf(s.project.layers, ids.first()).getOrNull()
+        val siblings = LayerTree.siblingsOf(s.project.layers, ids.first()) ?: return
+        val originals = siblings.filter { it.id in ids }
+        val copies = originals.map { deepCopy(it).withBase(frame = it.frame.translated(12f, 12f), name = "${it.name} copy") }
+        val index = siblings.indexOfLast { it.id in ids } + 1
+        editProject { p -> p.copy(layers = copies.foldIndexed(p.layers) { i, acc, c -> LayerTree.insert(acc, parentId, index + i, c) }) }
+        _state.update { it.copy(selectedId = copies.first().id, extraSelectedIds = copies.drop(1).map { c -> c.id }.toSet()) }
     }
 
     private fun deepCopy(l: Layer): Layer = when (l) {
@@ -342,6 +368,8 @@ class EditorViewModel(
         is Layer.Text -> l.copy(id = newId())
         is Layer.Image -> l.copy(id = newId())
         is Layer.Progress -> l.copy(id = newId())
+        is Layer.Icon -> l.copy(id = newId())
+        is Layer.MonthGrid -> l.copy(id = newId())
         is Layer.Group -> l.copy(id = newId(), children = l.children.map(::deepCopy))
     }
 
@@ -524,5 +552,113 @@ class EditorViewModel(
             val stored = store?.load() ?: return@launch
             _state.update { s -> if (s.project.state == stored.state) s else s.copy(project = s.project.copy(state = stored.state)) }
         }
+    }
+
+    // ---- Multi-select ------------------------------------------------------------------------
+
+    /**
+     * Long-press or layer-drawer toggle. Adds or removes [id] from the selection. Only siblings can
+     * be selected together, so a layer from another group starts a new selection.
+     */
+    fun toggleInSelection(id: String) {
+        val s = _state.value
+        val primary = s.selectedId ?: return select(id)
+        when {
+            id == primary -> _state.update {
+                val rest = it.extraSelectedIds
+                it.copy(selectedId = rest.firstOrNull(), extraSelectedIds = rest.drop(1).toSet())
+            }
+            id in s.extraSelectedIds -> _state.update { it.copy(extraSelectedIds = it.extraSelectedIds - id) }
+            LayerTree.parentIdOf(s.project.layers, id).getOrNull() == LayerTree.parentIdOf(s.project.layers, primary).getOrNull() ->
+                _state.update { it.copy(extraSelectedIds = it.extraSelectedIds + id) }
+            else -> select(id)
+        }
+    }
+
+    fun selectMany(ids: List<String>) = _state.update {
+        it.copy(selectedId = ids.firstOrNull(), extraSelectedIds = ids.drop(1).toSet())
+    }
+
+    /** Every visible, unlocked top-level layer. */
+    fun selectAll() = selectMany(_state.value.project.layers.filter { it.visible && !it.locked }.map { it.id }.asReversed())
+
+    /** Top-level layers touched by a marquee [rect] in canvas units. */
+    fun selectInRect(rect: Rect) {
+        val layers = _state.value.project.layers.filter { it.visible && !it.locked }
+        val hit = dev.widgetmaker.model.geometry.Arrange.touching(rect, layers.map { it.frame.bounds() })
+        selectMany(hit.map { layers[it].id }.asReversed()) // top-most becomes the primary
+    }
+
+    private data class Siblings(val parent: Layer.Group?, val container: Rect, val selected: List<Layer>)
+
+    private fun siblingsOfSelection(): Siblings? {
+        val s = _state.value
+        val ids = s.selectionIds.ifEmpty { return null }
+        val placed = LayerTree.place(s.project.layers, ids.first()) ?: return null
+        val parent = placed.parent
+        val container = parent?.let { Rect(0f, 0f, it.frame.width, it.frame.height) } ?: Rect(0f, 0f, s.project.width, s.project.height)
+        val list = (parent?.children ?: s.project.layers).filter { it.id in ids && !it.locked }
+        return Siblings(parent, container, list)
+    }
+
+    private fun moveEach(layers: List<Layer>, moves: List<Vec2>, key: String?) {
+        val moved = layers.zip(moves).associate { (l, d) -> l.id to l.withBase(frame = l.frame.translated(d.x, d.y)) }
+        editProject(key) { p -> p.copy(layers = moved.entries.fold(p.layers) { acc, (id, l) -> LayerTree.update(acc, id) { l } }) }
+    }
+
+    /** Lines the selection up on [edge]. A single layer aligns to its group or the widget. */
+    fun alignSelection(edge: dev.widgetmaker.model.geometry.AlignEdge) {
+        val sib = siblingsOfSelection() ?: return
+        moveEach(sib.selected, dev.widgetmaker.model.geometry.Arrange.align(sib.selected.map { it.frame.bounds() }, edge, sib.container), null)
+    }
+
+    fun distributeSelection(horizontal: Boolean) {
+        val sib = siblingsOfSelection() ?: return
+        moveEach(sib.selected, dev.widgetmaker.model.geometry.Arrange.distribute(sib.selected.map { it.frame.bounds() }, horizontal), null)
+    }
+
+    /** Arrow keys and the canvas accessibility actions: move the whole selection by [dx], [dy] design units. */
+    fun nudge(dx: Float, dy: Float) {
+        val sib = siblingsOfSelection() ?: return
+        moveEach(sib.selected, sib.selected.map { Vec2(dx, dy) }, "nudge")
+    }
+
+    /** Wraps every selected layer in one Freeform Group, keeping their stacking order and positions. */
+    fun groupSelection() {
+        val s = _state.value
+        if (!s.isMulti) return groupSelected()
+        val sib = siblingsOfSelection() ?: return
+        val siblings = sib.parent?.children ?: s.project.layers
+        val chosen = siblings.filter { l -> sib.selected.any { it.id == l.id } }
+        val u = dev.widgetmaker.model.geometry.Arrange.union(chosen.map { it.frame.bounds() })
+        val group = Layer.Group(
+            id = newId(), name = "Group", frame = Frame(u.left, u.top, u.width, u.height),
+            children = chosen.map { it.withBase(frame = it.frame.translated(-u.left, -u.top)) },
+        )
+        val index = siblings.indexOfLast { l -> chosen.any { it.id == l.id } } - (chosen.size - 1)
+        val parentId = sib.parent?.id
+        editProject { p ->
+            val removed = chosen.fold(p.layers) { acc, l -> LayerTree.remove(acc, l.id) }
+            LayerTree.insert(removed, parentId, index.coerceAtLeast(0), group).let { p.copy(layers = it) }
+        }
+        select(group.id)
+    }
+
+    /** True when every selected layer is a shape, so they can be combined into one outline. */
+    fun canCombineSelection(): Boolean = _state.value.let { s -> s.isMulti && siblingsOfSelection()?.selected?.all { it is Layer.Shape } == true }
+
+    /** Merges every other selected shape into the bottom-most one, with [op]. */
+    fun combineSelection(op: PathOp) {
+        val sib = siblingsOfSelection() ?: return
+        val siblings = sib.parent?.children ?: _state.value.project.layers
+        val shapes = siblings.filter { l -> sib.selected.any { it.id == l.id } }.filterIsInstance<Layer.Shape>()
+        if (shapes.size < 2) return
+        val target = shapes.first()
+        val merged = shapes.drop(1).fold(target) { acc, other -> ShapeOps.combine(acc, other, op) }
+        editProject { p ->
+            val removed = shapes.drop(1).fold(p.layers) { acc, l -> LayerTree.remove(acc, l.id) }
+            p.copy(layers = LayerTree.update(removed, target.id) { merged })
+        }
+        select(target.id)
     }
 }

@@ -63,6 +63,7 @@ object StudioColors {
     val ChipWeather = Color(0xFFFF9F2E)
     val ChipMedia = Color(0xFFFF5C93)
     val ChipCalendar = Color(0xFFE05555)
+    val ChipSteps = Color(0xFF26A69A)
     val ChipState = Color(0xFF8A8D99)
 }
 

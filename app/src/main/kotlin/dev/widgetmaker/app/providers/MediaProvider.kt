@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 
-data class MediaInfo(val title: String, val artist: String, val album: String, val playing: Boolean)
+/** [positionSec] is where the song is now; [durationSec] is 0 when the player doesn't say. */
+data class MediaInfo(val title: String, val artist: String, val album: String, val playing: Boolean, val positionSec: Long = 0, val durationSec: Long = 0)
 
 /**
  * Exists so the user can grant notification access. Android requires that access before any app
@@ -90,6 +91,12 @@ class MediaProvider(private val context: Context) {
             artist = m.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: "",
             album = m.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "",
             playing = c.playbackState?.state == PlaybackState.STATE_PLAYING,
+            durationSec = (m.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000L).coerceAtLeast(0L),
+            positionSec = c.playbackState?.let { s ->
+                // The reported position is from the last update; add the time since then while playing.
+                val since = if (s.state == PlaybackState.STATE_PLAYING) (android.os.SystemClock.elapsedRealtime() - s.lastPositionUpdateTime) * s.playbackSpeed else 0f
+                ((s.position + since.toLong()) / 1000L).coerceAtLeast(0L)
+            } ?: 0L,
         )
     }
 

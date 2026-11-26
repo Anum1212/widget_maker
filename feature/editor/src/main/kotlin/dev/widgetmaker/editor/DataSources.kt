@@ -4,7 +4,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.StateFlow
 
 /** Data sources that need the user to connect them. Time, date and battery always work. */
-enum class DataSource { Media, Weather, Calendar }
+enum class DataSource { Media, Weather, Calendar, Steps }
 
 data class SourceStatus(val connected: Boolean, val detail: String)
 
@@ -16,7 +16,7 @@ interface DataSources {
     fun refresh()
 
     /** Weather with no weather app connected: the user types the values in. */
-    fun setManualWeather(tempC: Double, highC: Double?, lowC: Double?, condition: String)
+    fun setManualWeather(tempC: Double, highC: Double?, lowC: Double?, condition: String, city: String = "")
 
     /** Opens the system screen where the user grants notification access (needed for media). */
     fun mediaAccessIntent(): android.content.Intent

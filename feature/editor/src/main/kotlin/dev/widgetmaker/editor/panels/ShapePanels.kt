@@ -56,6 +56,7 @@ val ShapeChoices: List<Pair<String, ShapeSpec>> = listOf(
     "Star" to ShapeSpec.Star(5, 0.5f, 2f),
     "Arch" to ShapeSpec.Arch(),
     "Blob" to ShapeSpec.Blob(seed = 7),
+    "Cookie" to ShapeSpec.Cookie(),
 )
 
 private fun ShapeSpec.sameKind(o: ShapeSpec) = this::class == o::class
@@ -133,6 +134,10 @@ private fun ShapeGeometryTab(layer: Layer.Shape, vm: EditorViewModel) {
                 FilledTonalButton(onClick = { vm.editSelected { (it as Layer.Shape).copy(shape = spec.copy(seed = spec.seed + 1)) } }) { Text("Shuffle shape") }
             }
             is ShapeSpec.Arch -> LabeledSlider("Bottom corners", spec.bottomRadius, 0f..maxR, { r -> vm.editSelected("arch") { (it as Layer.Shape).copy(shape = spec.copy(bottomRadius = r)) } })
+            is ShapeSpec.Cookie -> {
+                LabeledSlider("Scallops", spec.bumps.toFloat(), 4f..16f, { n -> vm.editSelected("bumps") { (it as Layer.Shape).copy(shape = spec.copy(bumps = n.roundToInt())) } })
+                LabeledSlider("Depth", spec.depth * 100f, 2f..25f, { d -> vm.editSelected("cdepth") { (it as Layer.Shape).copy(shape = spec.copy(depth = d / 100f)) } }, { "${it.roundToInt()}%" })
+            }
             ShapeSpec.Ellipse, ShapeSpec.Pill -> Unit
         }
         MoreOptions("shape-${layer.id}") {
