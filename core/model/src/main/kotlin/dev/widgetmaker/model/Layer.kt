@@ -19,6 +19,13 @@ sealed interface Layer {
     val blendMode: BlendMode
     val rules: List<VisualRule>
     val tapAction: TapAction?
+    /** Blurs the whole layer by this many design units (0 = sharp). */
+    val blur: Float
+    /**
+     * Frosted glass: what is behind the layer (the wallpaper and layers underneath) shows through,
+     * blurred by this many design units, inside its outline. 0 = off.
+     */
+    val frost: Float
 
     @Serializable @SerialName("shape")
     data class Shape(
@@ -31,10 +38,11 @@ sealed interface Layer {
         val shadows: List<Shadow> = emptyList(),
         val booleanOps: List<BooleanOp> = emptyList(),
         /** Softness: blurs the edges by this many design units. A soft colored circle makes a glow. */
-        val blur: Float = 0f,
+        override val blur: Float = 0f,
         val adjust: ColorAdjust? = null,
         /** Remembered so the picker can show which preset is active. */
         val surface: SurfacePreset? = null,
+        override val frost: Float = 0f,
         override val visible: Boolean = true,
         override val locked: Boolean = false,
         override val opacity: Float = 1f,
@@ -50,6 +58,8 @@ sealed interface Layer {
         override val frame: Frame,
         val content: List<TextSegment> = listOf(TextSegment.Plain("Text")),
         val style: TextStyleSpec = TextStyleSpec(),
+        override val blur: Float = 0f,
+        override val frost: Float = 0f,
         override val visible: Boolean = true,
         override val locked: Boolean = false,
         override val opacity: Float = 1f,
@@ -72,6 +82,8 @@ sealed interface Layer {
         val mask: ShapeSpec? = null,
         val cornerRadii: CornerRadii = CornerRadii.Zero,
         val adjust: ColorAdjust? = null,
+        override val blur: Float = 0f,
+        override val frost: Float = 0f,
         override val visible: Boolean = true,
         override val locked: Boolean = false,
         override val opacity: Float = 1f,
@@ -97,6 +109,8 @@ sealed interface Layer {
         val shape: ShapeSpec = ShapeSpec.Pill,
         val track: Fill? = Fill.Solid(Argb.hex(0x33FFFFFF)),
         val fill: Fill = Fill.Solid(Argb.hex(0xFF55EFC4)),
+        override val blur: Float = 0f,
+        override val frost: Float = 0f,
         override val visible: Boolean = true,
         override val locked: Boolean = false,
         override val opacity: Float = 1f,
@@ -131,6 +145,8 @@ sealed interface Layer {
         val showHeader: Boolean = true,
         /** Day text size as a share of the cell height. */
         val textScale: Float = 0.5f,
+        override val blur: Float = 0f,
+        override val frost: Float = 0f,
         override val visible: Boolean = true,
         override val locked: Boolean = false,
         override val opacity: Float = 1f,
@@ -147,6 +163,8 @@ sealed interface Layer {
         override val frame: Frame,
         val icon: String = "play",
         val fill: Fill = Fill.Solid(Argb.White),
+        override val blur: Float = 0f,
+        override val frost: Float = 0f,
         override val visible: Boolean = true,
         override val locked: Boolean = false,
         override val opacity: Float = 1f,
@@ -170,6 +188,8 @@ sealed interface Layer {
         val adjust: ColorAdjust? = null,
         /** A flip card: when what it shows changes, the top half folds down like a flip clock. */
         val flip: Boolean = false,
+        override val blur: Float = 0f,
+        override val frost: Float = 0f,
         override val visible: Boolean = true,
         override val locked: Boolean = false,
         override val opacity: Float = 1f,
@@ -211,14 +231,16 @@ fun Layer.withBase(
     locked: Boolean = this.locked,
     opacity: Float = this.opacity,
     blendMode: BlendMode = this.blendMode,
+    blur: Float = this.blur,
+    frost: Float = this.frost,
 ): Layer = when (this) {
-    is Layer.Shape -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
-    is Layer.Text -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
-    is Layer.Image -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
-    is Layer.Progress -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
-    is Layer.Group -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
-    is Layer.Icon -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
-    is Layer.MonthGrid -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode)
+    is Layer.Shape -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
+    is Layer.Text -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
+    is Layer.Image -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
+    is Layer.Progress -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
+    is Layer.Group -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
+    is Layer.Icon -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
+    is Layer.MonthGrid -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
 }
 
 /** Plain text of a text layer with chips resolved. */

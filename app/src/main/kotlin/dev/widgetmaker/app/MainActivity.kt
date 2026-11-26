@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
         val library = ProjectLibraryImpl.get(app)
         val device = DeviceData.get(app)
         openProject = savedInstanceState?.getString(EXTRA_PROJECT) ?: intent?.getStringExtra(EXTRA_PROJECT)
+        if (savedInstanceState == null) intent?.let(::rememberWidgetBounds)
 
         setContent {
             // Same asset-aware renderer as the home-screen widget.
@@ -94,6 +95,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_PROJECT)?.let { openProject = it }
+        rememberWidgetBounds(intent)
+    }
+
+    /** A tap on a widget tells us where it sits on screen; frosted glass needs that to line up. */
+    private fun rememberWidgetBounds(intent: Intent) {
+        val id = intent.getIntExtra(EXTRA_WIDGET, -1)
+        val bounds = intent.sourceBounds ?: return
+        if (id < 0) return
+        val app = applicationContext
+        if (dev.widgetmaker.app.widget.GlassBackdrop.bounds(app, id) == bounds) return
+        dev.widgetmaker.app.widget.GlassBackdrop.saveBounds(app, id, bounds)
+        dev.widgetmaker.app.widget.WidgetUpdater.refreshAll(app, force = true)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -103,5 +116,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_PROJECT = "project"
+        const val EXTRA_WIDGET = "widget"
     }
 }

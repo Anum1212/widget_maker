@@ -293,4 +293,31 @@ settings and analog faces are now built from small independent elements (`Elemen
 - Four templates: **Glass clock**, **Glass battery** (charge ring, bolt while charging),
   **Glass weather** and **Glass big clock** (19 templates in all).
 
+**Liquid glass and blur** (added next):
+
+- Every layer has **blur** and **frost** (`Layer.blur`, `Layer.frost`), next to opacity, in a
+  new **Glass** tab on every element:
+  - **Blur** softens the whole element. Shapes use a mask filter; everything else is drawn into a
+    small picture, blurred (`BoxBlur`, three box passes) and scaled back up.
+  - **Frost** is frosted glass. Inside the element's outline, it draws what is behind it, blurred:
+    the wallpaper first, then the widget's own layers underneath. A see-through fill on top tints it.
+- **The wallpaper** comes from `WallpaperSource`: a photo you picked, or the real wallpaper. Reading
+  the real wallpaper needs READ_EXTERNAL_STORAGE on Android 8.1–12L, and "All files access" on
+  Android 13+. The Glass tab and the editor's wallpaper button ask for it ("Use my wallpaper").
+- **Where the widget sits:** Android doesn't tell widgets their position. Tapping the widget
+  passes its on-screen bounds to the app (`Intent.sourceBounds`), which saves them
+  (`GlassBackdrop`). The widget then draws the matching piece of the wallpaper, assuming the
+  wallpaper fills the screen, centered. Until the widget is tapped once, frost blurs only the
+  widget's own layers.
+- In the editor, frosted layers blur the wallpaper preview behind the canvas.
+- New Glass elements: Frosted card, Frosted pill and Red tinted glass. New templates: Frosted
+  clock, Frosted weather, Frosted date and Tinted battery (ten bars that light up with the charge,
+  plus a "Charging needed" nudge). 23 templates in all.
+- **Wide wallpapers:** launchers that slide the wallpaper between pages show only part of it
+  (Pixel-style launchers show the left edge on the first page). Apps can't read which part, so
+  the Glass tab asks: Left side, Middle or Right side (`WallpaperSource.alignX`, Left by default).
+  The editor preview uses the same setting.
+- **Limits:** moving the widget puts the glass out of line until it is tapped again; widgets on
+  other pages of a sliding wallpaper see a different part of it; live wallpapers can't be read.
+
 **Not available:** a second hand that ticks on the home screen (widgets redraw once a minute).

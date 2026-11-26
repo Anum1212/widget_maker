@@ -208,3 +208,25 @@ class GlassTest {
         }
     }
 }
+
+class FrostTest {
+    @Test fun everyLayerCarriesBlurAndFrost() {
+        val layers = listOf(Glass.frosted(), Elements.albumArt(), weatherIcon(), Layer.MonthGrid(id = "m", frame = Frame(0f, 0f, 10f, 10f)))
+        for (l in layers) {
+            val f = l.withBase(blur = 3f, frost = 12f)
+            assertEquals(3f, f.blur, 0f); assertEquals(12f, f.frost, 0f)
+            val p = WidgetProject(id = "x", layers = listOf(f))
+            assertEquals(p, WidgetJson.decode(WidgetJson.encode(p)))
+        }
+    }
+
+    @Test fun frostedTemplatesRoundTripAndBarsFollowBattery() {
+        for (t in listOf(Glass.frostedClock(), Glass.frostedWeather(), Glass.frostedDatePill(), Glass.tintedBattery())) {
+            assertEquals(t.name, t, WidgetJson.decode(WidgetJson.encode(t)))
+            assertTrue(t.layers.first().frost > 0f)
+        }
+        val bars = Glass.tintedBattery().layers.filter { it.name.startsWith("Bar ") }
+        fun lit(pct: Int) = bars.map { RuleEngine.apply(it, DataSnapshot { r -> if (r == DataRef.Battery(BatteryField.Percent)) DataValue("$pct%", number = pct.toDouble()) else SampleData.resolve(r) }) }.count { it.opacity == 1f }
+        assertEquals(5, lit(50)); assertEquals(10, lit(100)); assertEquals(0, lit(3))
+    }
+}

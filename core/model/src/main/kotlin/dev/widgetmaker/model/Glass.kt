@@ -130,4 +130,112 @@ object Glass {
         ),
     )
 
+    // ---- Liquid glass: frosted, see-through cards that blur the wallpaper behind them ----------
+
+    /**
+     * Gives [s] the liquid-glass look: it frosts what is behind it, with a milky [tint] on top, a
+     * bright rim, a soft inner glow and a gentle shadow. White tint for clear glass; any color for
+     * tinted glass.
+     */
+    fun frostedLook(s: Layer.Shape, tint: Argb = Argb.White, frost: Float = 16f): Layer.Shape = s.copy(
+        frost = frost,
+        fill = Fill.Linear(listOf(ColorStop(0f, tint.withAlpha(0.28f)), ColorStop(1f, tint.withAlpha(0.10f))), angle = 120f),
+        stroke = Stroke(1.2f, Fill.Linear(listOf(ColorStop(0f, Argb.hex(0xB3FFFFFF)), ColorStop(0.5f, Argb.hex(0x26FFFFFF)), ColorStop(1f, Argb.hex(0x80FFFFFF))), angle = 120f)),
+        shadows = listOf(Shadow(Argb.hex(0x33000000), 0f, 4f, 10f), Shadow(Argb.hex(0x40FFFFFF), 0f, 0f, 10f, inside = true)),
+        surface = null,
+    )
+
+    fun frosted(w: Float = 150f, h: Float = 150f, radius: Float = 30f, tint: Argb = Argb.White, name: String = "Frosted card", pill: Boolean = false) =
+        frostedLook(
+            Layer.Shape(id = newId(), name = name, frame = Frame(0f, 0f, w, h), shape = if (pill) ShapeSpec.Pill else ShapeSpec.Rectangle(CornerRadii.all(radius))),
+            tint,
+        )
+
+    private fun plain(name: String, frame: Frame, size: Float, weight: Int, color: Argb, vararg segs: TextSegment, align: Alignment9 = Alignment9.CenterStart, spacing: Float = 0f) =
+        Layer.Text(
+            id = newId(), name = name, frame = frame, content = segs.toList(),
+            style = TextStyleSpec(size = size, weight = weight, fill = Fill.Solid(color), align = align, autoFit = true, minSize = 6f, letterSpacing = spacing),
+        )
+
+    private val milk = Argb.hex(0xF2FFFFFF)
+    private val mist = Argb.hex(0xB3FFFFFF)
+
+    /** Big time with AM/PM, the weekday and the date on clear frosted glass. */
+    fun frostedClock(): WidgetProject = WidgetProject(
+        id = newId(), name = "Frosted clock", width = 320f, height = 160f, gridColumns = 4, gridRows = 2,
+        layers = listOf(
+            frosted(300f, 140f, 34f).withBase(frame = Frame(10f, 10f, 300f, 140f)),
+            plain("Weekday", Frame(30f, 26f, 200f, 20f), 14f, 600, mist, TextSegment.Chip(DataRef.Date("EEEE")), spacing = 0.12f),
+            plain("Time", Frame(26f, 46f, 210f, 74f), 64f, 300, milk, TextSegment.Chip(DataRef.Time("h:mm"))),
+            plain("AM/PM", Frame(238f, 52f, 60f, 24f), 16f, 600, mist, TextSegment.Chip(ClockParts.ref(ClockPart.AmPm))),
+            plain("Date", Frame(30f, 118f, 260f, 20f), 14f, 500, mist, TextSegment.Chip(DataRef.Date("MMMM d"))),
+        ),
+    )
+
+    /** The sky icon, temperature and conditions, and today's low and high. */
+    fun frostedWeather(): WidgetProject {
+        val icon = weatherIcon().let { it.withBase(frame = it.frame.copy(x = 48f, y = 18f)) }
+        return WidgetProject(
+            id = newId(), name = "Frosted weather", width = 160f, height = 160f, gridColumns = 2, gridRows = 2,
+            layers = listOf(
+                frosted(144f, 144f, 30f).withBase(frame = Frame(8f, 8f, 144f, 144f)), icon,
+                plain(
+                    "Now", Frame(16f, 90f, 128f, 22f), 15f, 700, milk,
+                    TextSegment.Chip(DataRef.Weather(WeatherField.Temperature)), TextSegment.Plain(" "), TextSegment.Chip(DataRef.Weather(WeatherField.Condition)),
+                    align = Alignment9.Center,
+                ),
+                plain(
+                    "Low and high", Frame(16f, 114f, 128f, 18f), 12f, 500, mist,
+                    TextSegment.Plain("LOW "), TextSegment.Chip(DataRef.Weather(WeatherField.Low)),
+                    TextSegment.Plain("  HIGH "), TextSegment.Chip(DataRef.Weather(WeatherField.High)),
+                    align = Alignment9.Center,
+                ),
+            ),
+        )
+    }
+
+    /** "Wed | 30 | Sept" in a frosted pill. */
+    fun frostedDatePill(): WidgetProject {
+        fun bar(x: Float) = Layer.Shape(id = newId(), name = "Divider", frame = Frame(x, 26f, 1.5f, 28f), shape = ShapeSpec.Rectangle(), fill = Fill.Solid(Argb.hex(0x66FFFFFF)))
+        fun part(name: String, ref: DataRef, x: Float) = plain(name, Frame(x, 20f, 80f, 40f), 24f, 600, milk, TextSegment.Chip(ref), align = Alignment9.Center)
+        return WidgetProject(
+            id = newId(), name = "Frosted date", width = 320f, height = 80f, gridColumns = 4, gridRows = 1,
+            layers = listOf(
+                frosted(300f, 64f, pill = true).withBase(frame = Frame(10f, 8f, 300f, 64f)),
+                part("Weekday", ClockParts.ref(ClockPart.Weekday, "EEE"), 30f), bar(118f),
+                part("Day", ClockParts.ref(ClockPart.Day, "d"), 120f), bar(202f),
+                part("Month", ClockParts.ref(ClockPart.Month, "MMM"), 210f),
+            ),
+        )
+    }
+
+    /** Red tinted glass: the battery level as ten bars, and a nudge when it is time to charge. */
+    fun tintedBattery(): WidgetProject {
+        val red = Argb.hex(0xFFE53935)
+        val bars = (0 until 10).map { i ->
+            // Each bar lights up once the battery reaches its share (10%, 20% and so on).
+            Layer.Shape(
+                id = newId(), name = "Bar ${i + 1}", frame = Frame(24f + i * 11.4f, 64f, 7f, 40f), shape = ShapeSpec.Pill,
+                fill = Fill.Solid(Argb.hex(0xF2FFFFFF)), opacity = 0.3f,
+                rules = listOf(VisualRule(newId(), Condition.Compare(DataRef.Battery(BatteryField.Percent), CompareOp.GreaterOrEqual, Operand.Number(i * 10.0 + 5)), listOf(Effect.SetOpacity(1f)))),
+            )
+        }
+        val low = Condition.AllOf(
+            listOf(
+                Condition.Compare(DataRef.Battery(BatteryField.Percent), CompareOp.Less, Operand.Number(51.0)),
+                Condition.Compare(DataRef.Battery(BatteryField.Charging), CompareOp.Equals, Operand.Bool(false)),
+            ),
+        )
+        val note = plain("Charge nudge", Frame(16f, 114f, 128f, 20f), 13f, 600, mist, TextSegment.Plain("Charging needed"), align = Alignment9.Center)
+            .copy(visible = false, rules = listOf(VisualRule(newId(), low, listOf(Effect.SetVisible(true)))))
+        val state = plain("Charging state", Frame(16f, 114f, 128f, 20f), 13f, 600, mist, TextSegment.Chip(DataRef.Battery(BatteryField.Charging)), align = Alignment9.Center)
+            .copy(rules = listOf(VisualRule(newId(), low, listOf(Effect.SetVisible(false)))))
+        val glass = frostedLook(Layer.Shape(id = newId(), name = "Red glass", frame = Frame(8f, 8f, 144f, 144f), shape = ShapeSpec.Rectangle(CornerRadii.all(28f))), red)
+            .let { it.copy(fill = Fill.Linear(listOf(ColorStop(0f, red.withAlpha(0.75f)), ColorStop(1f, Argb.hex(0xFF8E0E0E).withAlpha(0.6f))), angle = 120f)) }
+        return WidgetProject(
+            id = newId(), name = "Tinted battery", width = 160f, height = 160f, gridColumns = 2, gridRows = 2,
+            layers = listOf(glass, plain("Percent", Frame(16f, 20f, 128f, 38f), 30f, 800, milk, TextSegment.Chip(DataRef.Battery(BatteryField.Percent)), align = Alignment9.Center)) +
+                bars + listOf(note, state),
+        )
+    }
 }

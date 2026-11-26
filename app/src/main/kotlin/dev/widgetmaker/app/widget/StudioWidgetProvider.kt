@@ -31,7 +31,7 @@ class StudioWidgetProvider : AppWidgetProvider() {
     override fun onDisabled(context: Context) = RefreshScheduler.cancel(context)
 
     override fun onDeleted(context: Context, ids: IntArray) {
-        ids.forEach { WidgetSettings.clear(context, it); WidgetUpdater.forget(it); FlipMemory(context).forget(it) }
+        ids.forEach { WidgetSettings.clear(context, it); WidgetUpdater.forget(it); FlipMemory(context).forget(it); GlassBackdrop.forget(context, it) }
         async { ids.forEach { ProjectLibraryImpl.get(context).unbind(it) } }
     }
 

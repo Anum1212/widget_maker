@@ -39,12 +39,22 @@ import java.io.File
 /**
  * What the editor shows behind the widget. Sources, best first:
  *  1. An image the user picked in the system photo picker (no permission needed), saved in app files.
- *  2. The real wallpaper. This needs READ_EXTERNAL_STORAGE on Android 8.1–12L and is blocked
- *     for ordinary apps on Android 13+.
+ *  2. The real wallpaper. This needs READ_EXTERNAL_STORAGE on Android 8.1–12L, and "All files
+ *     access" (MANAGE_EXTERNAL_STORAGE) on Android 13+.
  *  3. A gradient built from WallpaperColors, which needs no permission and matches the user's colors.
  */
 class WallpaperSource(private val context: Context) {
     private val picked = File(context.filesDir, "preview_wallpaper.png")
+    private val prefs = context.getSharedPreferences("wallpaper", Context.MODE_PRIVATE)
+
+    /**
+     * Which part of a wide wallpaper the home screen shows: 0 = left edge, 0.5 = middle, 1 = right.
+     * Launchers that scroll the wallpaper between pages show the left edge on the first page, and
+     * apps can't ask which, so the user picks. Left by default.
+     */
+    var alignX: Float
+        get() = prefs.getFloat("alignX", 0f)
+        set(v) { prefs.edit().putFloat("alignX", v.coerceIn(0f, 1f)).apply() }
 
     suspend fun load(): WallpaperImage = withContext(Dispatchers.IO) {
         if (picked.exists()) {
@@ -67,6 +77,31 @@ class WallpaperSource(private val context: Context) {
         WallpaperImage.Gradient(list.ifEmpty { listOf(Color(0xFF2B1E5C), Color(0xFF0F4C5C), Color(0xFF1B1B2F)) }, needsPermission = needsPermission())
     }
 
+    /**
+     * The wallpaper as a software bitmap at most 1440 px across (picked photo first), or null.
+     * Blocking: call it off the main thread. Widgets use this for frosted glass.
+     */
+    fun loadBitmap(): Bitmap? {
+        if (picked.exists()) android.graphics.BitmapFactory.decodeFile(picked.path)?.let { return it }
+        return try {
+            @Suppress("MissingPermission")
+            val d = WallpaperManager.getInstance(context).drawable ?: return null
+            val bmp = (d as? BitmapDrawable)?.bitmap ?: d.toBitmap(d.intrinsicWidth.coerceIn(1, 1440), d.intrinsicHeight.coerceIn(1, 3200))
+            val soft = if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp
+            downscale(soft)
+        } catch (_: SecurityException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    /** Changes when the picked photo, the system wallpaper or access to it changes. */
+    fun version(): String {
+        val id = runCatching { WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(0)
+        return "${if (picked.exists()) picked.lastModified() else 0}|$id|${!needsPermission()}|$alignX"
+    }
+
     suspend fun savePicked(uri: Uri) = withContext(Dispatchers.IO) {
         val src = ImageDecoder.createSource(context.contentResolver, uri)
         val bmp = ImageDecoder.decodeBitmap(src) { dec, info, _ ->
@@ -79,7 +114,12 @@ class WallpaperSource(private val context: Context) {
 
     fun clearPicked() { picked.delete() }
 
-    private fun needsPermission(): Boolean = Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2
+    /** Whether reading the real wallpaper still needs the user to allow it. */
+    fun needsPermission(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        !android.os.Environment.isExternalStorageManager()
+    } else {
+        androidx.core.content.ContextCompat.checkSelfPermission(context, READ_PERMISSION) != android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
 
     private fun downscale(b: Bitmap): Bitmap {
         val max = 1440
@@ -106,7 +146,7 @@ class WallpaperController {
 }
 
 @Composable
-fun WallpaperBackground(mode: WallpaperMode, controller: WallpaperController, modifier: Modifier = Modifier, onLoaded: (WallpaperImage) -> Unit = {}) {
+fun WallpaperBackground(mode: WallpaperMode, controller: WallpaperController, modifier: Modifier = Modifier, alignX: Float = 0.5f, onLoaded: (WallpaperImage) -> Unit = {}) {
     val ctx = LocalContext.current
     val source = remember { WallpaperSource(ctx) }
     var image by remember { mutableStateOf<WallpaperImage?>(null) }
@@ -126,7 +166,8 @@ fun WallpaperBackground(mode: WallpaperMode, controller: WallpaperController, mo
     Box(modifier.fillMaxSize().background(Color.Black)) {
         val m = Modifier.fillMaxSize().let { if (canBlur && blurRadius > 0.dp) it.blur(blurRadius) else it }
         when (val img = image) {
-            is WallpaperImage.Bitmap -> Image(img.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = m)
+            // Same part of the wallpaper as the home screen shows, so frosted glass matches.
+            is WallpaperImage.Bitmap -> Image(img.image, contentDescription = null, contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(alignX * 2f - 1f, 0f), modifier = m)
             is WallpaperImage.Gradient -> Box(m.background(Brush.linearGradient(img.colors.let { if (it.size == 1) it + it else it })))
             null -> Unit
         }

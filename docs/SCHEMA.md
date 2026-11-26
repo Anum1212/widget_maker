@@ -19,7 +19,7 @@ WidgetProject(schemaVersion, id, name, width, height, gridColumns, gridRows,
               layers: List<Layer>, assets: List<Asset>, state: Map<String, Boolean>,
               swatches: List<Argb>)                       // swatches: saved colors (Milestone 2)
 
-sealed Layer                                  // common: id, name, frame, visible, locked, opacity,
+sealed Layer                                  // common: id, name, frame, visible, locked, opacity, blur, frost,
  ├─ "shape"  Layer.Shape(shape, fill?, stroke?, shadows[], booleanOps[], blur, adjust?, surface?)  //  blendMode,
  ├─ "text"   Layer.Text(content: List<TextSegment>, style: TextStyleSpec)            //  rules[],
  ├─ "image"  Layer.Image(assetId, fit, mask?: ShapeSpec, cornerRadii, live?: AlbumArt, adjust?)  //  tapAction?

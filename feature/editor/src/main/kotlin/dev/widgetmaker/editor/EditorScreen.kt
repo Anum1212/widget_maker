@@ -58,6 +58,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -65,6 +67,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.navigationBarsPadding
 import dev.widgetmaker.editor.panels.ColorTools
 import dev.widgetmaker.editor.panels.LocalColorTools
+import dev.widgetmaker.editor.panels.LocalWallpaperAccess
+import dev.widgetmaker.editor.panels.WallpaperAccess
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.PreviewSnapshot
 import dev.widgetmaker.model.DataRef
@@ -111,6 +115,17 @@ fun EditorScreen(vm: EditorViewModel, onBack: (() -> Unit)? = null) {
         if (uri != null) scope.launch { runCatching { source.savePicked(uri) }; wallpaper.reload() }
     }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { wallpaper.reload() }
+    // Android 13+ only lets apps with "All files access" read the wallpaper; that is a settings switch.
+    val useMyWallpaper = {
+        source.clearPicked()
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) askPermission.launch(WallpaperSource.READ_PERMISSION)
+        else runCatching {
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:${ctx.packageName}")))
+        }
+        wallpaper.reload()
+    }
+    var wallpaperBox by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var wallpaperAlign by remember { androidx.compose.runtime.mutableFloatStateOf(source.alignX) }
 
     // Everything behind the panels is recorded into this layer, so the eyedropper can sample what you see.
     val stage = rememberGraphicsLayer()
@@ -138,21 +153,36 @@ fun EditorScreen(vm: EditorViewModel, onBack: (() -> Unit)? = null) {
     // Saved on/off switch states (flipped by home-screen taps) also sit on top of the live data.
     val switches = state.project.state.map { (k, on) -> DataRef.WidgetState(k) to DataValue(if (on) "On" else "Off", bool = on) }.toMap()
     val overrides = switches + state.previewOverrides
-    val shown = if (overrides.isEmpty()) data else PreviewSnapshot(data, overrides)
+    // Remembered so the snapshot only changes when the data does (frosted layers cache by it).
+    val shown = remember(data, overrides) { if (overrides.isEmpty()) data else PreviewSnapshot(data, overrides) }
     val sources = LocalDataSources.current
-    LifecycleResumeEffect(sources) { sources?.refresh(); vm.syncStateFromStore(); onPauseOrDispose { } }
+    LifecycleResumeEffect(sources) {
+        sources?.refresh(); vm.syncStateFromStore()
+        // Back from the "All files access" switch, or after changing the wallpaper.
+        if (wallpaperImage !is WallpaperImage.Bitmap) wallpaper.reload()
+        onPauseOrDispose { }
+    }
+    val wallpaperAccess = WallpaperAccess(
+        image = (wallpaperImage as? WallpaperImage.Bitmap)?.image?.asAndroidBitmap(),
+        boxInWindow = wallpaperBox,
+        needsPermission = source.needsPermission(),
+        alignX = wallpaperAlign,
+        setAlignX = { source.alignX = it; wallpaperAlign = it },
+        useMine = useMyWallpaper,
+        pickPhoto = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+    )
 
-    CompositionLocalProvider(LocalDataSnapshot provides shown, LocalColorTools provides colorTools) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalDataSnapshot provides shown, LocalColorTools provides colorTools, LocalWallpaperAccess provides wallpaperAccess) {
+        BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { wallpaperBox = it.boundsInWindow() }) {
             val canvasHeight = maxHeight * 0.68f
             Box(Modifier.fillMaxSize().drawWithContent { stage.record { this@drawWithContent.drawContent() }; drawLayer(stage) }) {
-            WallpaperBackground(state.wallpaperMode, wallpaper, onLoaded = { wallpaperImage = it })
+            WallpaperBackground(state.wallpaperMode, wallpaper, alignX = wallpaperAlign, onLoaded = { wallpaperImage = it })
 
             Column(Modifier.fillMaxSize()) {
                 TopBar(
                     state = state, vm = vm, onBack = onBack,
                     onPickBackground = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onResetBackground = { source.clearPicked(); wallpaper.reload() },
+                    onResetBackground = { if (source.needsPermission()) useMyWallpaper() else { source.clearPicked(); wallpaper.reload() } },
                 )
                 Box(Modifier.fillMaxWidth().height(canvasHeight - 56.dp)) {
                     EditorCanvas(state, vm, Modifier.fillMaxSize())
@@ -160,7 +190,7 @@ fun EditorScreen(vm: EditorViewModel, onBack: (() -> Unit)? = null) {
                     if (img is WallpaperImage.Gradient && state.selectedId == null) {
                         AssistChip(
                             onClick = {
-                                if (img.needsPermission && Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) askPermission.launch(WallpaperSource.READ_PERMISSION)
+                                if (img.needsPermission) useMyWallpaper()
                                 else pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
                             label = { Text(if (img.needsPermission) "Show my wallpaper" else "Preview on a photo") },

@@ -321,6 +321,9 @@ object Elements {
         add(Element("glass_circle", "Glass circle", ElementCategory.Glass) { Glass.card(140f, 140f, round = true, name = "Glass circle") })
         add(Element("glow_pink", "Pink glow", ElementCategory.Glass) { Glass.glow(Glass.pink, Frame(0f, 0f, 110f, 110f)) })
         add(Element("glow_blue", "Blue glow", ElementCategory.Glass) { Glass.glow(Glass.blue, Frame(0f, 0f, 110f, 110f)) })
+        add(Element("frosted_card", "Frosted card", ElementCategory.Glass) { Glass.frosted() })
+        add(Element("frosted_pill", "Frosted pill", ElementCategory.Glass) { Glass.frosted(220f, 64f, pill = true, name = "Frosted pill") })
+        add(Element("frosted_red", "Red tinted glass", ElementCategory.Glass) { Glass.frosted(tint = Argb.hex(0xFFE53935), name = "Tinted glass") })
 
         // Plain icons, for decoration or your own buttons.
         IconSet.all.forEach { ic ->

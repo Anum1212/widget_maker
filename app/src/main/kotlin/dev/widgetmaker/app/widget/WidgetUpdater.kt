@@ -17,6 +17,7 @@ import dev.widgetmaker.app.providers.DeviceData
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.DataUsage
 import dev.widgetmaker.model.Flips
+import dev.widgetmaker.model.Placement
 import dev.widgetmaker.model.ScaleMode
 import dev.widgetmaker.model.TapAction
 import dev.widgetmaker.model.TapTargets
@@ -100,7 +101,10 @@ object WidgetUpdater {
             val opts = mgr.getAppWidgetOptions(id)
             val sizes = sizesDp(opts, project)
             val mode = WidgetSettings.scaleMode(app, id)
-            val signature = listOf(values, sizes, mode, (data as? dev.widgetmaker.app.providers.DeviceSnapshot)?.media?.artKey)
+            val signature = listOf(
+                values, sizes, mode, (data as? dev.widgetmaker.app.providers.DeviceSnapshot)?.media?.artKey,
+                if (GlassBackdrop.usesFrost(project)) GlassBackdrop.signature(app, id) else null,
+            )
             if (!force && synchronized(lastSignature) { lastSignature[id] } == signature) continue
             // Flip cards whose data changed since the last draw turn over (not after edits or resizes).
             val memory = FlipMemory(app)
@@ -145,6 +149,7 @@ object WidgetUpdater {
         val dm = context.resources.displayMetrics
         val budget = ((dm.widthPixels.toLong() * dm.heightPixels * 1.2) / sizes.size).toInt().coerceIn(200_000, 1_200_000)
         val targets = TapTargets.collect(project, data).take(MAX_TAP_SLOTS)
+        val frosted = GlassBackdrop.usesFrost(project)
         // Cards that turn over this time. Turned (rotated) cards just change, as they can't fold straight.
         val cards = if (old == null || flipping.isEmpty()) emptyList()
         else Flips.cards(project, data).filter { it.group.id in flipping && it.upright }.take(MAX_FLIP_CARDS)
@@ -154,7 +159,9 @@ object WidgetUpdater {
         fun variant(size: SizeF): RemoteViews {
             val w = (size.width * density).roundToInt().coerceAtLeast(1)
             val h = (size.height * density).roundToInt().coerceAtLeast(1)
-            val r = BitmapRenderer.render(project, w, h, data, renderer, mode, maxPixels = budget, flips = halfway)
+            // Frosted layers blur the matching piece of the wallpaper, once we know where the widget sits.
+            val backdrop = if (frosted) GlassBackdrop.forView(context, id, w, h, Placement.compute(mode, project.width, project.height, w.toFloat(), h.toFloat())) else null
+            val r = BitmapRenderer.render(project, w, h, data, renderer, mode, maxPixels = budget, flips = halfway, backdrop = backdrop)
             return RemoteViews(context.packageName, R.layout.widget_root).apply {
                 setImageViewBitmap(R.id.widget_image, r.bitmap)
                 setOnClickPendingIntent(R.id.widget_root, openEditor(context, id, project.id))
@@ -208,10 +215,16 @@ object WidgetUpdater {
         }
     }
 
+    /**
+     * Tapping the widget opens its design. Mutable (the intent is explicit, to this app) so Android
+     * can add the tapped widget's on-screen bounds, which line frosted glass up with the wallpaper.
+     */
     private fun openEditor(context: Context, widgetId: Int, projectId: String): PendingIntent = PendingIntent.getActivity(
-        context, widgetId * 100, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_PROJECT, projectId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        context, widgetId * 100,
+        Intent(context, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_PROJECT, projectId).putExtra(MainActivity.EXTRA_WIDGET, widgetId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
     private fun pendingFor(context: Context, widgetId: Int, slot: Int, action: TapAction, projectId: String): PendingIntent? {

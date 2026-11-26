@@ -79,9 +79,8 @@ fun ShapePanel(layer: Layer.Shape, tab: ShapeTab, project: WidgetProject, vm: Ed
         ShapeTab.Size -> SizeTab(layer, project, vm)
         ShapeTab.Shadow -> ShadowTab(layer.id, layer.shadows, allowInside = true) { s, k -> vm.editSelected("shadow-$k") { (it as Layer.Shape).copy(shadows = s) } }
         ShapeTab.Effects -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LabeledSlider("Softness", layer.blur, 0f..60f, { b -> vm.editSelected("blur") { (it as Layer.Shape).copy(blur = b) } }, { if (it < 0.5f) "Sharp" else "${it.roundToInt()}" })
             Text(
-                "Soft shapes melt into glows: drop a few soft colored circles behind a card, or inside a group set to Fit Inside Shape.",
+                "For blur, frost and opacity, see the Glass tab. Soft colored circles, blurred in the Glass tab, melt into glows.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             AdjustControls(layer.adjust) { a, k -> vm.editSelected("adj-$k") { (it as Layer.Shape).copy(adjust = a) } }

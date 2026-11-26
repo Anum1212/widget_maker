@@ -44,13 +44,37 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     /** Flip cards mid-turn during the current [draw] call, by group id. */
     private var flips: Map<String, FlipFrame> = emptyMap()
     private val shadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    // State for the current [draw] call, used by frost and blur.
+    private var project: WidgetProject? = null
+    private var backdrop: Backdrop? = null
+    private var pxPerUnit = 1f
+    /** Maps the current layer's local space to design units, mirroring the canvas. */
+    private var localToDesign = Matrix()
+    /** While drawing what is behind a frosted layer: stop at that layer. */
+    private var stopAt: String? = null
+    private var stopped = false
+    private var frostDepth = 0
+    private val effectCache = object : android.util.LruCache<Any, Bitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: Any, value: Bitmap) = value.allocationByteCount
+    }
 
     /**
      * Draws [project] with its top-left at the canvas origin, [scale] px per design unit.
      * @param clip clip to the widget bounds, as the launcher does.
      */
-    fun draw(canvas: Canvas, project: WidgetProject, scale: Float, data: DataSnapshot, clip: Boolean = true, flips: Map<String, FlipFrame> = emptyMap()) {
+    fun draw(
+        canvas: Canvas, project: WidgetProject, scale: Float, data: DataSnapshot, clip: Boolean = true,
+        flips: Map<String, FlipFrame> = emptyMap(),
+        /** The wallpaper behind the widget, for frosted layers. Without it they frost only the layers underneath. */
+        backdrop: Backdrop? = null,
+    ) {
         this.flips = flips
+        this.project = project
+        this.backdrop = backdrop
+        this.pxPerUnit = scale
+        localToDesign = Matrix()
         val save = canvas.save()
         canvas.scale(scale, scale)
         if (clip) canvas.clipRect(0f, 0f, project.width, project.height)
@@ -58,12 +82,16 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
             for (layer in project.layers) drawLayer(canvas, layer, data)
         } finally {
             this.flips = emptyMap()
+            this.project = null
+            this.backdrop = null
         }
         canvas.restoreToCount(save)
     }
 
     /** Draws [layer] in its parent's space (applies its frame transform). */
     fun drawLayer(canvas: Canvas, layer: Layer, data: DataSnapshot) {
+        if (stopped) return
+        if (stopAt != null && layer.id == stopAt) { stopped = true; return }
         val l = RuleEngine.apply(layer, data)
         if (!l.visible || l.opacity <= 0f) return
         // Clock-hand groups turn with the live time, on top of their own rotation.
@@ -72,7 +100,17 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         canvas.translate(f.centerX, f.centerY)
         if (f.rotation != 0f) canvas.rotate(f.rotation)
         canvas.translate(-f.width / 2f, -f.height / 2f)
-        drawContent(canvas, l, data)
+        val outer = localToDesign
+        localToDesign = Matrix(outer).apply {
+            preTranslate(f.centerX, f.centerY)
+            if (f.rotation != 0f) preRotate(f.rotation)
+            preTranslate(-f.width / 2f, -f.height / 2f)
+        }
+        try {
+            drawContent(canvas, l, data)
+        } finally {
+            localToDesign = outer
+        }
         canvas.restoreToCount(save)
     }
 
@@ -96,7 +134,9 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
             layerPaint.colorFilter = adjust?.let { ColorMatrixColorFilter(it.matrix()) }
             canvas.saveLayer(null, layerPaint)
         } else canvas.save()
-        drawKind(canvas, l, data)
+        if (l.frost > 0f) drawFrost(canvas, l, data)
+        // Shapes blur with a mask filter (sharp-edged and cheap); everything else blurs as a picture.
+        if (l.blur > 0f && l !is Layer.Shape) drawBlurred(canvas, l, data) else drawKind(canvas, l, data)
         canvas.restoreToCount(save)
     }
 
@@ -108,6 +148,90 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         is Layer.Icon -> drawIcon(canvas, l)
         is Layer.MonthGrid -> drawMonthGrid(canvas, l, data)
         is Layer.Group -> drawGroup(canvas, l, data)
+    }
+
+    /** The layer's outline in its own space, for clipping frost. */
+    private fun outline(l: Layer): Path {
+        val w = l.frame.width
+        val h = l.frame.height
+        return when (l) {
+            is Layer.Shape -> cache.layerPath(l)
+            is Layer.Image -> cache.shapePath(l.mask ?: dev.widgetmaker.model.ShapeSpec.Rectangle(l.cornerRadii), w, h)
+            is Layer.Group -> l.mask?.let { cache.shapePath(it, w, h) } ?: Path().apply { addRect(0f, 0f, w, h, Path.Direction.CW) }
+            else -> Path().apply { addRect(0f, 0f, w, h, Path.Direction.CW) }
+        }
+    }
+
+    /**
+     * Frosted glass: draws what is behind [l] (the wallpaper, then the layers underneath it),
+     * blurred, inside its outline. The picture is made small and blurred, then scaled up, which
+     * keeps it cheap. Only two frosted layers deep, so stacked glass can't snowball.
+     */
+    private fun drawFrost(canvas: Canvas, l: Layer, data: DataSnapshot) {
+        val proj = project ?: return
+        if (frostDepth >= 2) return
+        val w = l.frame.width
+        val h = l.frame.height
+        if (w <= 0f || h <= 0f) return
+        // About 6 px of blur in the small picture, whatever the frost amount.
+        val q = min(pxPerUnit, 6f / l.frost).coerceAtLeast(0.02f)
+        val bw = (w * q).toInt().coerceIn(2, 512)
+        val bh = (h * q).toInt().coerceIn(2, 512)
+        val m = FloatArray(9).also { localToDesign.getValues(it) }.toList()
+        val key = listOf("frost", proj, System.identityHashCode(data), l.id, l.frost, m, bw, bh, backdrop?.let { System.identityHashCode(it.image) to FloatArray(9).also { v -> it.designToImage.getValues(v) }.toList() })
+        val pic = effectCache.get(key) ?: run {
+            val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.scale(bw / w, bh / h)
+            val toLocal = Matrix().also { localToDesign.invert(it) }
+            c.concat(toLocal) // now in design units
+            backdrop?.let { b ->
+                val save = c.save()
+                c.concat(Matrix().also { b.designToImage.invert(it) })
+                c.drawBitmap(b.image, 0f, 0f, bitmapPaint)
+                c.restoreToCount(save)
+            }
+            // The widget's own layers underneath this one.
+            val saved = arrayOf(stopAt, stopped, localToDesign, flips)
+            stopAt = l.id; stopped = false; frostDepth++; localToDesign = Matrix()
+            try {
+                c.clipRect(0f, 0f, proj.width, proj.height)
+                for (layer in proj.layers) drawLayer(c, layer, data)
+            } finally {
+                stopAt = saved[0] as String?; stopped = saved[1] as Boolean; localToDesign = saved[2] as Matrix
+                @Suppress("UNCHECKED_CAST") flips = saved[3] as Map<String, FlipFrame>
+                frostDepth--
+            }
+            BoxBlur.blur(bmp, l.frost * q)
+            effectCache.put(key, bmp)
+            bmp
+        }
+        val save = canvas.save()
+        canvas.clipPath(outline(l))
+        canvas.drawBitmap(pic, null, RectF(0f, 0f, w, h), bitmapPaint)
+        canvas.restoreToCount(save)
+    }
+
+    /** Draws [l] into a picture, blurs it, and draws that, with room around it for the blur to spread. */
+    private fun drawBlurred(canvas: Canvas, l: Layer, data: DataSnapshot) {
+        val w = l.frame.width
+        val h = l.frame.height
+        val pad = l.blur * 2.5f
+        val q = min(pxPerUnit, 8f / l.blur).coerceAtLeast(0.02f)
+        val bw = ((w + 2 * pad) * q).toInt().coerceIn(2, 1024)
+        val bh = ((h + 2 * pad) * q).toInt().coerceIn(2, 1024)
+        val key = listOf("blur", l, System.identityHashCode(data), bw, bh, flips[l.id]?.progress)
+        val pic = effectCache.get(key) ?: run {
+            val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.scale(bw / (w + 2 * pad), bh / (h + 2 * pad))
+            c.translate(pad, pad)
+            drawKind(c, l, data)
+            BoxBlur.blur(bmp, l.blur * q)
+            effectCache.put(key, bmp)
+            bmp
+        }
+        canvas.drawBitmap(pic, null, RectF(-pad, -pad, w + pad, h + pad), bitmapPaint)
     }
 
     private fun drawShape(canvas: Canvas, layer: Layer.Shape) {

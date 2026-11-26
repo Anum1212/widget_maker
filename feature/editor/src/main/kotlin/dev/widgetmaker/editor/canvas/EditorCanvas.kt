@@ -25,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -140,6 +142,8 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
     val project = state.project
     val flipRequests by vm.flipPreview.collectAsState()
     val flips = rememberFlips(project, data, flipRequests)
+    val wallpaper = dev.widgetmaker.editor.panels.LocalWallpaperAccess.current
+    var canvasInWindow by remember { mutableStateOf(Offset.Zero) }
     val pad = 20f
     val fitPpu = if (size.width == 0) 1f else
         min((size.width - pad * 4) / project.width, (size.height - pad * 4) / project.height).coerceAtLeast(0.1f)
@@ -382,13 +386,22 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
                 }
             },
     ) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().onGloballyPositioned { canvasInWindow = it.positionInWindow() }) {
             // The widget itself, drawn by the shared renderer.
             drawIntoCanvas { c ->
                 val n = c.nativeCanvas
                 val save = n.save()
                 n.translate(vp.origin.x, vp.origin.y)
-                renderer.draw(n, project, vp.ppu, data, flips = flips)
+                // Frosted layers blur the piece of the editor's wallpaper that sits behind them.
+                val wp = wallpaper
+                val backdrop = wp?.image?.takeIf { wp.boxInWindow.width > 0f }?.let { img ->
+                    val designToBox = android.graphics.Matrix().apply {
+                        setScale(vp.ppu, vp.ppu)
+                        postTranslate(vp.origin.x + canvasInWindow.x - wp.boxInWindow.left, vp.origin.y + canvasInWindow.y - wp.boxInWindow.top)
+                    }
+                    dev.widgetmaker.render.Backdrop.onScreen(img, wp.boxInWindow.width, wp.boxInWindow.height, designToBox, wp.alignX)
+                }
+                renderer.draw(n, project, vp.ppu, data, flips = flips, backdrop = backdrop)
                 n.restoreToCount(save)
             }
             // Widget bounds.

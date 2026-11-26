@@ -58,7 +58,7 @@ Added in Milestone 4:
 
 Added in Milestone 5:
 
-- The app opens on **your widgets**. Tap **New widget** to start from one of 19 templates, or
+- The app opens on **your widgets**. Tap **New widget** to start from one of 23 templates, or
   use **⋮** on a card to rename, duplicate, export as `.zip` or delete.
 - The **import** button (top right) opens a `.zip` bundle as a new design, with its fonts and images.
 - Each home-screen widget can show a **different design**: pick it when placing the widget, or
@@ -84,6 +84,10 @@ Element library:
   fog), plus temperature, conditions, city and high/low. **Calendar** elements: a month
   calendar with today circled, the year, a "21 Thu May" date stack, and an event pill that
   opens your calendar.
+- **Liquid glass:** every element has a **Glass** tab with Opacity, Blur and Frost. Frost blurs
+  your wallpaper and the layers behind the element, like frosted glass. Allow "Use my
+  wallpaper" (or pick a photo of it), then tap the widget once on your home screen so the glass
+  lines up. Try the Frosted clock, weather, date and Tinted battery templates.
 - **Neon glass:** Add → Glass drops a tinted see-through card with glowing corners and a lit
   rim. Every piece is editable. Use the **Corners** color option for four-corner gradients,
   **Effects → Softness** to turn shapes into glows, **Shadow → Inside** for inner glows, and

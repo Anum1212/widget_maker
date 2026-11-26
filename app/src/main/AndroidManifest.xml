@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only used to preview on the real wallpaper on Android 8.1–12L. Android 13+ uses the photo picker instead. -->
+    <!--
+      Only for reading the wallpaper (editor preview and frosted glass): READ_EXTERNAL_STORAGE on
+      Android 8.1–12L, "All files access" on Android 13+, which is the only way Android lets an app
+      read the wallpaper there. Both are asked for only when the user taps "Use my wallpaper".
+    -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <!-- "Next Event" chips. Asked for only when the user adds a calendar chip. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />

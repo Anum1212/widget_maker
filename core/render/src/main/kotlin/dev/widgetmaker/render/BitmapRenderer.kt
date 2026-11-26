@@ -31,6 +31,8 @@ object BitmapRenderer {
         maxPixels: Int = 1_200_000,
         /** Flip cards to draw mid-turn (the home screen uses the halfway frame under its flip animation). */
         flips: Map<String, FlipFrame> = emptyMap(),
+        /** The wallpaper behind the widget, for frosted layers. */
+        backdrop: Backdrop? = null,
     ): RenderedWidget {
         val fullW = widthPx.coerceAtLeast(1)
         val fullH = heightPx.coerceAtLeast(1)
@@ -41,7 +43,7 @@ object BitmapRenderer {
         val canvas = Canvas(bmp)
         val p = Placement.compute(mode, project.width, project.height, w.toFloat(), h.toFloat())
         canvas.translate(p.offsetX, p.offsetY)
-        renderer.draw(canvas, project, p.scale, data, flips = flips)
+        renderer.draw(canvas, project, p.scale, data, flips = flips, backdrop = backdrop)
         val full = Placement.compute(mode, project.width, project.height, fullW.toFloat(), fullH.toFloat())
         return RenderedWidget(bmp, full, fullW, fullH)
     }

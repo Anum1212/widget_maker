@@ -66,6 +66,10 @@ object Templates {
         Template("glassbattery", "Glass battery", "Charge ring with a bolt while charging, on neon glass", 2, 2, Glass::battery),
         Template("glassweather", "Glass weather", "Sky icon, temperature and high/low on neon glass", 2, 2, Glass::weather),
         Template("glassbig", "Glass big clock", "Big time with AM/PM and the date on a wide glass card", 4, 2, Glass::bigClock),
+        Template("frostclock", "Frosted clock", "Big time and date on frosted glass that blurs your wallpaper", 4, 2, Glass::frostedClock),
+        Template("frostweather", "Frosted weather", "Sky, temperature and low/high on frosted glass", 2, 2, Glass::frostedWeather),
+        Template("frostdate", "Frosted date", "Weekday, day and month in a frosted pill", 4, 1, Glass::frostedDatePill),
+        Template("tintbattery", "Tinted battery", "Battery as ten bars on red tinted glass", 2, 2, Glass::tintedBattery),
         Template("blank", "Blank", "Start from an empty canvas", 4, 2, ::blank),
     )
 

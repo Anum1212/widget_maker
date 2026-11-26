@@ -115,7 +115,7 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
         is Layer.Progress -> ProgressTab.entries.map { it.label }
         is Layer.Icon -> IconTab.entries.map { it.label }
         is Layer.MonthGrid -> MonthTab.entries.map { it.label }
-    }
+    } + "Glass" // every layer: opacity, blur and frost
     val kind = layer::class.simpleName ?: "Layer"
     val tabIndex = (state.panelTabs[kind] ?: 0).coerceIn(0, tabs.lastIndex)
 
@@ -154,7 +154,7 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
         }
     }
     Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
-        when (layer) {
+        if (tabIndex == tabs.lastIndex) GlassTab(layer, vm) else when (layer) {
             is Layer.Shape -> ShapePanel(layer, ShapeTab.entries[tabIndex], state.project, vm)
             is Layer.Text -> TextPanel(layer, TextTab.entries[tabIndex], state.project, vm, state.editTextRequest)
             is Layer.Group -> GroupPanel(layer, GroupTab.entries[tabIndex], state, vm)
