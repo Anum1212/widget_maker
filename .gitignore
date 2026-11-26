@@ -33,3 +33,6 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Release signing key and its passwords (never commit these)
+signing/
