@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             // Same asset-aware renderer as the home-screen widget.
-            val renderer = remember { WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(app))) }
+            val renderer = remember { WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(app)) { dev.widgetmaker.app.providers.phoneImage(it) }) }
             var ready by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { library.ensureReady(); ready = true }
             CompositionLocalProvider(

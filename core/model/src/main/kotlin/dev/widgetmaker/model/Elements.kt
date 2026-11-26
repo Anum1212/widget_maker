@@ -122,6 +122,12 @@ object Elements {
         )
     }
 
+    /** The cover of the song that's playing (a music note while nothing plays). */
+    fun albumArt(size: Float = 96f, round: Boolean = false) = Layer.Image(
+        id = newId(), name = "Album art", frame = Frame(0f, 0f, size, size), live = LiveImage.AlbumArt,
+        mask = if (round) ShapeSpec.Ellipse else null, cornerRadii = if (round) CornerRadii.Zero else CornerRadii.all(size / 6f),
+    )
+
     /** A clock hand in a dial-sized group that spins. The hand points up from the center. */
     fun hand(hand: ClockHand, dial: Float = 140f): Layer.Group {
         val c = dial / 2f
@@ -241,6 +247,7 @@ object Elements {
         add(Element("vol_up", "Volume up", ElementCategory.Music) { iconButton("Volume up", "volume_up", TapAction.Media(MediaCommand.VolumeUp), size = 44f) })
         add(Element("vol_down", "Volume down", ElementCategory.Music) { iconButton("Volume down", "volume_down", TapAction.Media(MediaCommand.VolumeDown), size = 44f) })
         add(Element("mute", "Mute", ElementCategory.Music) { iconButton("Mute", "mute", TapAction.Media(MediaCommand.Mute), size = 44f) })
+        add(Element("album_art", "Album art", ElementCategory.Music) { albumArt() })
         add(Element("song", "Song title", ElementCategory.Music) { text("Song", 200f, 32f, 24f, TextSegment.Chip(DataRef.NowPlaying(MediaField.Title))) })
         add(Element("artist", "Artist", ElementCategory.Music) { text("Artist", 200f, 24f, 16f, TextSegment.Chip(DataRef.NowPlaying(MediaField.Artist)), weight = 500, fill = Fill.Solid(Argb.hex(0xB3FFFFFF))) })
         add(Element("album", "Album", ElementCategory.Music) { text("Album", 200f, 24f, 16f, TextSegment.Chip(DataRef.NowPlaying(MediaField.Album)), weight = 500) })
@@ -255,7 +262,7 @@ object Elements {
 
         // Quick settings tiles: red while the setting is on, tap opens its settings.
         add(Element("qs_wifi", "Wi-Fi", ElementCategory.System) { quickTile("Wi-Fi", "wifi", DeviceField.WifiOn, SystemTarget.Wifi) })
-        add(Element("qs_bt", "Bluetooth", ElementCategory.System) { quickTile("Bluetooth", "bluetooth", null, SystemTarget.Bluetooth) })
+        add(Element("qs_bt", "Bluetooth", ElementCategory.System) { quickTile("Bluetooth", "bluetooth", DeviceField.BluetoothOn, SystemTarget.Bluetooth) })
         add(Element("qs_data", "Mobile data", ElementCategory.System) { quickTile("Mobile data", "data", null, SystemTarget.MobileData) })
         add(Element("qs_torch", "Flashlight", ElementCategory.System) { quickTile("Flashlight", "flashlight", null, null, TapAction.Flashlight) })
         add(Element("qs_dnd", "Do Not Disturb", ElementCategory.System) { quickTile("Do Not Disturb", "dnd", DeviceField.DoNotDisturb, SystemTarget.DoNotDisturb) })

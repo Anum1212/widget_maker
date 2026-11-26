@@ -77,7 +77,7 @@ Element library:
 
 - **Add → Time / Date / Weather / Calendar / Music / Quick settings / Clock face / Icons** drops independent
   elements: hour, minutes, seconds, AM/PM, weekday, day, month, year, play, pause, back, next,
-  volume buttons, quick-settings tiles, clock hands and dials, and icons. Tap a time or date
+  volume buttons, album art, quick-settings tiles, clock hands and dials, and icons. Tap a time or date
   element's chip to pick its format: full name, short name, first letter, 2 digits, a single digit,
   "26th" and more.
 - **Weather** elements: an icon that changes with the sky (sun, cloud, rain, storm, snow or

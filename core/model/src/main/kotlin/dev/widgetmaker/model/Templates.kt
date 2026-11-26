@@ -175,9 +175,8 @@ object Templates {
 
     /** Built from music elements: art circle, song and artist, and previous / play-pause / next. */
     fun musicBar(): WidgetProject {
-        val red = Argb.hex(0xFFE53935)
         val pill = Layer.Shape(id = newId(), name = "Bar", frame = Frame(4f, 6f, 312f, 68f), shape = ShapeSpec.Pill, fill = Fill.Solid(Argb.hex(0xFF1B1C22)))
-        val art = Elements.iconButton("Art", "music", null, size = 52f, bg = red).let { it.withBase(frame = it.frame.copy(x = 14f, y = 14f)) }
+        val art = Elements.albumArt(52f, round = true).let { it.withBase(frame = it.frame.copy(x = 14f, y = 14f)) }
         fun el(key: String) = Elements.all.first { it.key == key }.build()
         val song = el("song").let { (it as Layer.Text).copy(frame = Frame(76f, 16f, 110f, 26f), style = it.style.copy(size = 18f, align = Alignment9.CenterStart)) }
         val artist = el("artist").let { (it as Layer.Text).copy(frame = Frame(76f, 40f, 110f, 20f), style = it.style.copy(size = 13f, align = Alignment9.CenterStart)) }

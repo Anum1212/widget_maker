@@ -60,7 +60,10 @@ sealed interface Layer {
         override val id: String,
         override val name: String = "Image",
         override val frame: Frame,
-        val assetId: String,
+        /** Imported image. Blank for a [live] image that has nothing to fall back to. */
+        val assetId: String = "",
+        /** Draw a picture from the phone instead (album art). [assetId] is shown when there is none. */
+        val live: LiveImage? = null,
         val fit: ImageFit = ImageFit.Cover,
         /** "Fit Inside Shape": clip the image to this shape. */
         val mask: ShapeSpec? = null,
@@ -170,6 +173,9 @@ sealed interface Layer {
 
 @Serializable
 enum class ImageFit { Cover, Contain, Stretch }
+
+/** Pictures that come from the phone at draw time. */
+@Serializable enum class LiveImage(val label: String) { AlbumArt("Album art") }
 
 @Serializable
 enum class CrossAlign { Start, Center, End }

@@ -81,7 +81,10 @@ enum class Sky {
 /** [Position] and [Duration] are numbers in seconds; [Progress] is 0–100. */
 @Serializable enum class MediaField { Title, Artist, Album, IsPlaying, Position, Duration, Progress }
 
-/** On/off states for quick-settings tiles. [RingerMode] is text: Sound, Vibrate or Silent. */
+/**
+ * On/off states for quick-settings tiles. [RingerMode] is text: Sound, Vibrate or Silent.
+ * [BluetoothAudio] is the name of the connected Bluetooth headphones or speaker, or blank.
+ */
 @Serializable enum class DeviceField(val label: String, val sample: DataValue) {
     WifiOn("Wi-Fi on", DataValue("On", bool = true)),
     AirplaneOn("Airplane mode", DataValue("Off", bool = false)),
@@ -91,6 +94,8 @@ enum class Sky {
     AutoRotate("Auto-rotate", DataValue("Off", bool = false)),
     LocationOn("Location on", DataValue("On", bool = true)),
     BatterySaver("Battery saver", DataValue("Off", bool = false)),
+    BluetoothOn("Bluetooth on", DataValue("On", bool = true)),
+    BluetoothAudio("Bluetooth device", DataValue("Galaxy Buds")),
 }
 /** [MinutesUntil] is numeric, for rules like "event starts in under 15 minutes". */
 /** [StartTime] is "3:00 PM", [StartTime24] is "15:00". */

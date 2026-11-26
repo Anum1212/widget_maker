@@ -22,7 +22,7 @@ WidgetProject(schemaVersion, id, name, width, height, gridColumns, gridRows,
 sealed Layer                                  // common: id, name, frame, visible, locked, opacity,
  ├─ "shape"  Layer.Shape(shape, fill?, stroke?, shadows[], booleanOps[], surface?)   //  blendMode,
  ├─ "text"   Layer.Text(content: List<TextSegment>, style: TextStyleSpec)            //  rules[],
- ├─ "image"  Layer.Image(assetId, fit, mask?: ShapeSpec, cornerRadii)                //  tapAction?
+ ├─ "image"  Layer.Image(assetId, fit, mask?: ShapeSpec, cornerRadii, live?: AlbumArt)  //  tapAction?
  ├─ "progress" Layer.Progress(source: DataRef, min, max, style: ProgressStyle, shape, track?, fill)
  ├─ "icon"   Layer.Icon(icon: IconSet key, fill)                                  // element library
  ├─ "monthgrid" Layer.MonthGrid(font, weight, textFill, headerFill, todayFill, todayTextFill,
@@ -64,7 +64,7 @@ sealed DataRef                                                 // the "data chip
  ├─ "weather"(field: Temperature|Condition|High|Low|Sky|City, unit: Celsius|Fahrenheit)   // Sky: Clear|PartlyCloudy|Cloudy|Rain|Thunder|Snow|Fog
  ├─ "media"(field: Title|Artist|Album|IsPlaying|Position|Duration|Progress)
  ├─ "calendar"(field: Title|StartTime|StartTime24|When|MinutesUntil)                 // Milestone 3
- ├─ "steps"  ├─ "device"(field: WifiOn|AirplaneOn|DoNotDisturb|RingerMode|DarkMode|AutoRotate|LocationOn|BatterySaver)
+ ├─ "steps"  ├─ "device"(field: WifiOn|AirplaneOn|DoNotDisturb|RingerMode|DarkMode|AutoRotate|LocationOn|BatterySaver|BluetoothOn|BluetoothAudio)
  └─ "state"(key)
 
 VisualRule(id, condition: Condition, effects: List<Effect>, enabled)

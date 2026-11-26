@@ -3,12 +3,15 @@ package dev.widgetmaker.render
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import dev.widgetmaker.model.FontRef
+import dev.widgetmaker.model.LiveImage
 import java.util.concurrent.ConcurrentHashMap
 
 /** Gives the renderer fonts and images. The app supplies an implementation backed by project assets. */
 interface RenderAssets {
     fun typeface(font: FontRef, weight: Int, italic: Boolean): Typeface
     fun image(assetId: String): Bitmap?
+    /** A picture from the phone (album art), or null when there is none right now. */
+    fun liveImage(kind: LiveImage): Bitmap? = null
 }
 
 /** Platform fonts only. Imported fonts fall back to sans until an asset-aware resolver is supplied. */

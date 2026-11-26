@@ -27,7 +27,7 @@ object Bundle {
         val out = mutableSetOf<String>()
         fun walk(layers: List<Layer>) {
             for (l in layers) when (l) {
-                is Layer.Image -> out += l.assetId
+                is Layer.Image -> if (l.assetId.isNotBlank()) out += l.assetId
                 is Layer.Text -> (l.style.font as? FontRef.Asset)?.let { out += it.assetId }
                 is Layer.MonthGrid -> (l.font as? FontRef.Asset)?.let { out += it.assetId }
                 is Layer.Group -> walk(l.children)

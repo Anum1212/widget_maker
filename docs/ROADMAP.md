@@ -247,6 +247,17 @@ settings and analog faces are now built from small independent elements (`Elemen
   - Weather card: the hills turn grey when it rains.
   - Your day: the date, weather, next event and this month at a glance.
 
-**Not available:** album art (Android doesn't share it as text data), Bluetooth on/off
-state (needs the Nearby devices permission), and a second hand that ticks on the home
-screen (widgets redraw once a minute).
+**Album art and Bluetooth** (added next):
+
+- **Album art:** an image layer can show the cover of the song that's playing
+  (`Layer.Image.live = AlbumArt`). The cover comes from the media session, the same place the
+  song title comes from, and is shrunk to 512 px. While nothing plays, it shows your photo or
+  a music note. It's in Add → Music, and the Music bar template now uses it.
+- **Bluetooth:** the Bluetooth tile turns red while Bluetooth is on (`DeviceField.BluetoothOn`).
+  No runtime permission is needed on Android 12+, just the install-time `BLUETOOTH` on older
+  versions. A new **Bluetooth device** chip shows the connected headphones or speaker, read
+  from the audio outputs, so it needs no permission either.
+- While music access is on, home-screen widgets also redraw right away when Bluetooth, Wi-Fi,
+  airplane mode, Do Not Disturb, ringer, location or battery saver changes.
+
+**Not available:** a second hand that ticks on the home screen (widgets redraw once a minute).

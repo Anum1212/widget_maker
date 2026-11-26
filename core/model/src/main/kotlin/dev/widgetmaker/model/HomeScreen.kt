@@ -83,6 +83,8 @@ object DataUsage {
                     is Layer.Text -> l.content.filterIsInstance<TextSegment.Chip>().forEach { out += it.data }
                     is Layer.Progress -> out += l.source
                     is Layer.MonthGrid -> out += DataRef.Date("yyyy-MM-dd")
+                    // Album art changes with the song, so redraw when the song does.
+                    is Layer.Image -> if (l.live == LiveImage.AlbumArt) listOf(MediaField.Title, MediaField.Artist, MediaField.Album).forEach { out += DataRef.NowPlaying(it) }
                     is Layer.Group -> { if (l.spin != null) out += DataRef.Time("HH:mm"); walk(l.children) }
                     else -> Unit
                 }

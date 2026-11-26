@@ -92,7 +92,7 @@ private fun DataRef.kind(): ValueKind = when (this) {
     is DataRef.WidgetState -> ValueKind.Bool
     is DataRef.Date -> ValueKind.Text
     DataRef.Steps -> ValueKind.Number
-    is DataRef.Device -> if (field == dev.widgetmaker.model.DeviceField.RingerMode) ValueKind.Text else ValueKind.Bool
+    is DataRef.Device -> if (field == dev.widgetmaker.model.DeviceField.RingerMode || field == dev.widgetmaker.model.DeviceField.BluetoothAudio) ValueKind.Text else ValueKind.Bool
 }
 
 /** The data a rule can react to, in the order the picker shows them. */
@@ -110,6 +110,7 @@ private val RuleData: List<DataRef> = listOf(
     DataRef.Device(dev.widgetmaker.model.DeviceField.DoNotDisturb),
     DataRef.Device(dev.widgetmaker.model.DeviceField.RingerMode),
     DataRef.Device(dev.widgetmaker.model.DeviceField.DarkMode),
+    DataRef.Device(dev.widgetmaker.model.DeviceField.BluetoothOn),
     DataRef.Calendar(CalendarField.MinutesUntil),
     DataRef.Calendar(CalendarField.Title),
     DataRef.Date("EEEE"),

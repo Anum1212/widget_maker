@@ -71,7 +71,7 @@ object WidgetUpdater {
         val app = context.applicationContext
         val mgr = AppWidgetManager.getInstance(app)
         val library = ProjectLibraryImpl.get(app)
-        val renderer = WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(app))) // reuses Paints; one per pass
+        val renderer = WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(app)) { dev.widgetmaker.app.providers.phoneImage(it) }) // reuses Paints; one per pass
         // Each placed widget shows its own design. Designs shared by several widgets are read once.
         val loaded = mutableMapOf<String, Pair<WidgetProject, DataSnapshot>>()
         for (id in ids) {
@@ -86,7 +86,7 @@ object WidgetUpdater {
             val opts = mgr.getAppWidgetOptions(id)
             val sizes = sizesDp(opts, project)
             val mode = WidgetSettings.scaleMode(app, id)
-            val signature = listOf(values, sizes, mode)
+            val signature = listOf(values, sizes, mode, (data as? dev.widgetmaker.app.providers.DeviceSnapshot)?.media?.artKey)
             if (!force && synchronized(lastSignature) { lastSignature[id] } == signature) continue
             val views = build(app, id, project, data, renderer, mode, sizes)
             mgr.updateAppWidget(id, views)

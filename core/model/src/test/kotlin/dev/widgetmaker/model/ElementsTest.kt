@@ -132,3 +132,25 @@ class WeatherCalendarTest {
         assertEquals(RefreshNeed.Day, DataUsage.need(WidgetProject(id = "x", layers = listOf(Layer.MonthGrid(id = "m", frame = Frame(0f, 0f, 10f, 10f))))))
     }
 }
+
+class PhoneDataTest {
+    @Test fun albumArtRedrawsWithTheSongAndNeedsNoAsset() {
+        val art = Elements.all.first { it.key == "album_art" }.build() as Layer.Image
+        assertEquals(LiveImage.AlbumArt, art.live)
+        val p = WidgetProject(id = "x", layers = listOf(art))
+        assertTrue(DataRef.NowPlaying(MediaField.Title) in DataUsage.refs(p))
+        assertEquals(RefreshNeed.Events, DataUsage.need(p))
+        assertTrue(Bundle.referencedAssets(p).isEmpty())
+        // The music bar template now shows the real cover.
+        assertTrue(Templates.musicBar().layers.any { it is Layer.Image && it.live == LiveImage.AlbumArt })
+    }
+
+    @Test fun bluetoothTileFollowsBluetoothState() {
+        val tile = Elements.all.first { it.key == "qs_bt" }.build() as Layer.Group
+        val bg = tile.children.first() as Layer.Shape
+        fun fillWhen(on: Boolean) = (RuleEngine.apply(bg, DataSnapshot {
+            if (it == DataRef.Device(DeviceField.BluetoothOn)) DataValue(if (on) "On" else "Off", bool = on) else SampleData.resolve(it)
+        }) as Layer.Shape).fill
+        assertTrue(fillWhen(true) != fillWhen(false))
+    }
+}

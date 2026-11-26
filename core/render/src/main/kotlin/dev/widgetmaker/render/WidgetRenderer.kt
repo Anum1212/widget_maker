@@ -13,6 +13,7 @@ import android.graphics.RectF
 import dev.widgetmaker.model.BlendMode
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.Fill
+import dev.widgetmaker.model.LiveImage
 import dev.widgetmaker.model.FillDirection
 import dev.widgetmaker.model.ImageFit
 import dev.widgetmaker.model.ProgressStyle
@@ -145,8 +146,13 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         val mask = layer.mask
         if (mask != null) canvas.clipPath(cache.shapePath(mask, w, h))
         else if (layer.cornerRadii.max > 0f) canvas.clipPath(cache.shapePath(dev.widgetmaker.model.ShapeSpec.Rectangle(layer.cornerRadii), w, h))
-        val bmp = assets.image(layer.assetId)
-        if (bmp == null) drawPlaceholder(canvas, w, h) else canvas.drawBitmap(bmp, null, fitRect(bmp, w, h, layer.fit), fillPaint.apply { shader = null; color = -1 })
+        val live = layer.live?.let(assets::liveImage)
+        val bmp = live ?: layer.assetId.takeIf { it.isNotBlank() }?.let(assets::image)
+        when {
+            bmp != null -> canvas.drawBitmap(bmp, null, fitRect(bmp, w, h, layer.fit), fillPaint.apply { shader = null; color = -1 })
+            layer.live == LiveImage.AlbumArt -> drawArtPlaceholder(canvas, w, h)
+            else -> drawPlaceholder(canvas, w, h)
+        }
         canvas.restoreToCount(save)
     }
 
@@ -163,6 +169,20 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     private fun drawPlaceholder(canvas: Canvas, w: Float, h: Float) {
         cache.fill(fillPaint, Fill.Solid(dev.widgetmaker.model.Argb.hex(0x33FFFFFF)), w, h)
         canvas.drawRect(0f, 0f, w, h, fillPaint)
+    }
+
+    /** Album art while nothing is playing: a dark tile with a music note. */
+    private fun drawArtPlaceholder(canvas: Canvas, w: Float, h: Float) {
+        cache.fill(fillPaint, Fill.Solid(dev.widgetmaker.model.Argb.hex(0xFF2A2B33)), w, h)
+        canvas.drawRect(0f, 0f, w, h, fillPaint)
+        val note = cache.iconPath("music") ?: return
+        val s = min(w, h) * 0.5f / 24f
+        val save = canvas.save()
+        canvas.translate((w - 24f * s) / 2f, (h - 24f * s) / 2f)
+        canvas.scale(s, s)
+        cache.fill(fillPaint, Fill.Solid(dev.widgetmaker.model.Argb.hex(0x99FFFFFF)), 24f, 24f)
+        canvas.drawPath(note, fillPaint)
+        canvas.restoreToCount(save)
     }
 
 

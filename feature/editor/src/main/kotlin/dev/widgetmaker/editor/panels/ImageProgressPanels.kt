@@ -28,6 +28,7 @@ import dev.widgetmaker.editor.LayerThumbnail
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.BatteryField
 import dev.widgetmaker.model.CornerRadii
+import dev.widgetmaker.model.LiveImage
 import dev.widgetmaker.model.DataRef
 import dev.widgetmaker.model.Fill
 import dev.widgetmaker.model.FillDirection
@@ -84,7 +85,18 @@ fun ImagePanel(layer: Layer.Image, tab: ImageTab, state: EditorState, vm: Editor
     val replace = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::replaceSelectedImage) }
     when (tab) {
         ImageTab.Image -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(onClick = { replace.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Replace photo") }
+            Text("Picture", style = MaterialTheme.typography.labelLarge)
+            Segmented(listOf<Pair<LiveImage?, String>>(null to "Your photo", LiveImage.AlbumArt to "Album art"), layer.live) { live ->
+                vm.editSelected { (it as Layer.Image).copy(live = live) }
+            }
+            if (layer.live == LiveImage.AlbumArt) Text(
+                "Shows the cover of the song that's playing (needs music access). " +
+                    if (layer.assetId.isBlank()) "While nothing plays it shows a music note, or a photo you pick." else "While nothing plays it shows your photo.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilledTonalButton(onClick = { replace.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                Text(if (layer.live != null && layer.assetId.isBlank()) "Pick a photo for when nothing plays" else "Replace photo")
+            }
             Text("How it fills its box", style = MaterialTheme.typography.labelLarge)
             Segmented(listOf(ImageFit.Cover to "Fill", ImageFit.Contain to "Fit", ImageFit.Stretch to "Stretch"), layer.fit) { f ->
                 vm.editSelected { (it as Layer.Image).copy(fit = f) }

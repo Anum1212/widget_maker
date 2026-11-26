@@ -4,13 +4,20 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.util.LruCache
+import dev.widgetmaker.model.LiveImage
 import java.io.File
 
 /**
  * Loads imported fonts and images from [dir]. Each asset is stored as `<assetId>.<ext>`.
  * The editor and the widget host both use this class, so imported assets render the same in both.
  */
-class FileRenderAssets(private val dir: File) : DefaultRenderAssets() {
+class FileRenderAssets(
+    private val dir: File,
+    /** Supplies album art and other pictures from the phone. */
+    private val live: (LiveImage) -> Bitmap? = { null },
+) : DefaultRenderAssets() {
+    override fun liveImage(kind: LiveImage): Bitmap? = live(kind)
+
     private val images = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }

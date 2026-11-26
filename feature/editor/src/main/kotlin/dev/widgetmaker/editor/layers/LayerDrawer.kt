@@ -161,7 +161,7 @@ fun LayerDrawer(state: EditorState, vm: EditorViewModel, modifier: Modifier = Mo
 private fun kindLabel(l: Layer, inAuto: Boolean): String = when (l) {
     is Layer.Shape -> "Shape"
     is Layer.Text -> "Text"
-    is Layer.Image -> "Image"
+    is Layer.Image -> l.live?.label ?: "Image"
     is Layer.Icon -> "Icon · ${l.icon}"
     is Layer.MonthGrid -> "Month calendar"
     is Layer.Progress -> if (l.style is dev.widgetmaker.model.ProgressStyle.Ring) "Progress ring" else "Progress bar"

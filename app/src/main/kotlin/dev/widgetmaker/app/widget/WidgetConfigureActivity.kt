@@ -70,7 +70,7 @@ class WidgetConfigureActivity : ComponentActivity() {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
 
         val library = ProjectLibraryImpl.get(this)
-        val renderer = WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(this)))
+        val renderer = WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(this)) { dev.widgetmaker.app.providers.phoneImage(it) })
         val opts = AppWidgetManager.getInstance(this).getAppWidgetOptions(id)
         val w = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 } ?: 320
         val h = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: 120

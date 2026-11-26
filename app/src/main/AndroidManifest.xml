@@ -14,6 +14,8 @@
 
     <!-- Quick-settings tiles show whether Wi-Fi is on (install-time permission, no prompt). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Bluetooth on/off for quick-settings tiles. Android 12+ needs no permission for this. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
 
     <!-- Redraw after reboot, and exact minute ticks for clocks (user-granted on Android 12+). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
