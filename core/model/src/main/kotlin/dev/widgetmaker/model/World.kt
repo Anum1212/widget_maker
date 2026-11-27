@@ -28,6 +28,10 @@ enum class AlarmField(val label: String) {
 enum class SunField(val label: String) {
     Sunrise("Sunrise"), Sunset("Sunset"), Sunrise24("Sunrise 24h"), Sunset24("Sunset 24h"),
     DaylightLeft("Daylight Left"), DayProgress("Day Progress"), IsDay("Is Daytime"),
+    /** "Waxing crescent" and so on: one of the eight [MoonCalc.names]. */
+    MoonPhase("Moon Phase"),
+    /** How much of the moon is lit: "64%" (number: 64). */
+    MoonLight("Moon Lit"),
 }
 
 /** A place for sunrise and sunset, and the cities world clocks offer. */
@@ -129,6 +133,7 @@ object SunCalc {
     }
 
     fun value(now: LocalDateTime, place: Place, field: SunField, zone: ZoneId = ZoneId.systemDefault()): DataValue {
+        if (field == SunField.MoonPhase || field == SunField.MoonLight) return MoonCalc.value(now, zone, field)
         val (rise, set) = times(now.toLocalDate(), place, zone)
         if (rise == null || set == null) return DataValue("—")
         val day = !now.isBefore(rise) && now.isBefore(set)
@@ -146,6 +151,7 @@ object SunCalc {
                 DataValue(if (!day) "After dark" else if (left >= 60) "${left / 60}h left" else "${left}m left", number = left.toDouble())
             }
             SunField.IsDay -> DataValue(if (day) "Day" else "Night", bool = day)
+            SunField.MoonPhase, SunField.MoonLight -> MoonCalc.value(now, zone, field)
         }
     }
 }
@@ -177,4 +183,40 @@ object AlarmFormat {
 
     /** "1h 52m" from minutes, for screen time. */
     fun hoursMinutes(minutes: Long): String = if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
+}
+
+/** The moon's phase from the date alone: the same everywhere on Earth, no internet needed. */
+object MoonCalc {
+
+    val names = listOf("New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent")
+
+    /** 0 at new moon, 0.5 at full moon, just under 1 at the next new moon. */
+    fun fraction(now: LocalDateTime, zone: ZoneId = ZoneId.systemDefault()): Double {
+        // Meeus, Astronomical Algorithms ch. 48: the phase angle from the mean elongation and
+        // anomalies plus the largest correction terms. Good to a few hours.
+        val jd = now.atZone(zone).toInstant().toEpochMilli() / 86_400_000.0 + 2440587.5
+        val t = (jd - 2451545.0) / 36525.0
+        fun r(deg: Double) = Math.toRadians(deg)
+        val d = 297.8501921 + 445267.1114034 * t
+        val m = 357.5291092 + 35999.0502909 * t
+        val mm = 134.9633964 + 477198.8675055 * t
+        val i = 180 - d - 6.289 * kotlin.math.sin(r(mm)) + 2.100 * kotlin.math.sin(r(m)) - 1.274 * kotlin.math.sin(r(2 * d - mm)) -
+            0.658 * kotlin.math.sin(r(2 * d)) - 0.214 * kotlin.math.sin(r(2 * mm)) - 0.110 * kotlin.math.sin(r(d))
+        val elongation = ((180 - i) % 360 + 360) % 360
+        return elongation / 360.0
+    }
+
+    /** Which of the eight phases (0 = new moon … 4 = full moon). */
+    fun index(now: LocalDateTime, zone: ZoneId = ZoneId.systemDefault()): Int = ((fraction(now, zone) * 8 + 0.5).toInt()) % 8
+
+    fun value(now: LocalDateTime, zone: ZoneId, field: SunField): DataValue {
+        val f = fraction(now, zone)
+        return when (field) {
+            SunField.MoonPhase -> DataValue(names[index(now, zone)], number = index(now, zone).toDouble())
+            else -> {
+                val lit = (1 - kotlin.math.cos(2 * Math.PI * f)) / 2 * 100
+                DataValue("${lit.roundToInt()}%", number = lit)
+            }
+        }
+    }
 }

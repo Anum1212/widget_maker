@@ -165,6 +165,7 @@ private fun kindLabel(l: Layer, inAuto: Boolean): String = when (l) {
     is Layer.Icon -> "Icon · ${l.icon}"
     is Layer.MonthGrid -> "Month calendar"
     is Layer.WordClock -> "Word clock"
+    is Layer.Notes -> "Notes · ${l.doc.lineCount} lines"
     is Layer.Progress -> if (l.style is dev.widgetmaker.model.ProgressStyle.Ring) "Progress ring" else "Progress bar"
     is Layer.Group -> when (l.layout) {
         GroupLayout.Freeform -> "Freeform Group · ${l.children.size}"

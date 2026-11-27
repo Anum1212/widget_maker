@@ -376,6 +376,7 @@ class EditorViewModel(
         is Layer.Icon -> l.copy(id = newId())
         is Layer.MonthGrid -> l.copy(id = newId())
         is Layer.WordClock -> l.copy(id = newId())
+        is Layer.Notes -> l.copy(id = newId())
         is Layer.Group -> l.copy(id = newId(), children = l.children.map(::deepCopy))
     }
 

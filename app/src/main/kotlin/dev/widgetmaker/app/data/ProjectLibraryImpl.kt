@@ -66,11 +66,14 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
                     legacy.delete()
                 }
                 if (dao.allProjects().isEmpty()) {
-                    val p = Templates.starter()
-                    writeFile(p)
+                    // A fresh install starts with the built-in designs; the first is the default.
                     val now = System.currentTimeMillis()
-                    dao.upsert(ProjectRow(p.id, p.name, now, now))
-                    prefs.edit().putString(KEY_DEFAULT, p.id).apply()
+                    val built = Templates.preinstalled()
+                    built.forEachIndexed { i, p ->
+                        writeFile(p)
+                        dao.upsert(ProjectRow(p.id, p.name, now - i, now - i))
+                    }
+                    prefs.edit().putString(KEY_DEFAULT, built.first().id).apply()
                 }
                 collectUnusedAssets()
             }

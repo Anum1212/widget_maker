@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.BrightnessMedium
@@ -69,6 +70,7 @@ import dev.widgetmaker.editor.panels.ColorTools
 import dev.widgetmaker.editor.panels.LocalColorTools
 import dev.widgetmaker.editor.panels.LocalWallpaperAccess
 import dev.widgetmaker.editor.panels.WallpaperAccess
+import dev.widgetmaker.model.WidgetSize
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.PreviewSnapshot
 import dev.widgetmaker.model.DataRef
@@ -83,6 +85,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -265,6 +269,26 @@ private fun TopBar(state: EditorState, vm: EditorViewModel, onBack: (() -> Unit)
             modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { renaming = true }.padding(horizontal = 4.dp, vertical = 6.dp),
         )
         if (renaming) dev.widgetmaker.editor.gallery.RenameDialog(state.project.name, onDismiss = { renaming = false }) { n -> renaming = false; vm.editProject { it.copy(name = n.trim()) } }
+        // The widget's size in home-screen cells, changeable at any time.
+        var sizing by remember { mutableStateOf(false) }
+        val cols = kotlin.math.round(state.project.width / WidgetSize.CELL).toInt().coerceIn(1, WidgetSize.MAX)
+        val rows = kotlin.math.round(state.project.height / WidgetSize.CELL).toInt().coerceIn(1, WidgetSize.MAX)
+        androidx.compose.material3.Surface(
+            onClick = { sizing = true }, shape = CircleShape, color = Color.Black.copy(alpha = 0.28f), contentColor = Color.White,
+            modifier = Modifier.semantics { contentDescription = "Widget size $cols by $rows. Change size" },
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.AspectRatio, null, Modifier.size(18.dp))
+                Spacer(Modifier.size(6.dp))
+                Text("$cols×$rows", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        if (sizing) dev.widgetmaker.editor.gallery.SizeSheet(
+            title = "Widget size", startColumns = cols, startRows = rows, confirm = null,
+            note = "Elements keep their size and place; a full-width background stretches to fit.",
+            onDismiss = { sizing = false },
+        ) { c, r -> vm.editProject("size") { WidgetSize.resize(it, c, r) } }
+        Spacer(Modifier.size(4.dp))
         IconButton(onClick = vm::undo, enabled = state.canUndo, colors = glass) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
         Spacer(Modifier.size(4.dp))
         IconButton(onClick = vm::redo, enabled = state.canRedo, colors = glass) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }

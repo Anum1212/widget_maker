@@ -23,7 +23,11 @@ import dev.widgetmaker.editor.ThumbBackdrop
 import dev.widgetmaker.model.ClockHand
 import dev.widgetmaker.model.ElementCategory
 import dev.widgetmaker.model.Elements
+import dev.widgetmaker.model.ArtIcons
 import dev.widgetmaker.model.IconSet
+import dev.widgetmaker.model.IconStyle
+import dev.widgetmaker.model.iconStyle
+import dev.widgetmaker.model.withIconStyle
 import dev.widgetmaker.model.Layer
 import dev.widgetmaker.model.geometry.Frame
 
@@ -33,6 +37,7 @@ private val Hints = mapOf(
     ElementCategory.Music to "Buttons control whichever app is playing. Play / pause swaps its icon while music plays.",
     ElementCategory.System to "Tiles turn red while the setting is on, and open its settings when tapped.",
     ElementCategory.Clock to "Drop the face, dots, numbers and hands. They're all the same size, so they line up in the middle.",
+    ElementCategory.Art to "Illustrations in seven styles. The weather pictures change with the sky (and night). Restyle any icon from its Style tab.",
     ElementCategory.Icons to "Plain icons. Give one a tap action with ☝ to make your own button.",
 )
 
@@ -57,22 +62,71 @@ fun ElementRow(category: ElementCategory, vm: EditorViewModel) {
 
 // ---- Icon layers ------------------------------------------------------------------------------
 
-enum class IconTab(val label: String) { Icon("Icon"), Color("Color"), Size("Size") }
+enum class IconTab(val label: String) { Style("Style"), Icon("Icon"), Color("Color"), Size("Size") }
+
+/** Light surface behind Neumorphic previews, which only read on a matching light background. */
+private val SoftSurface = androidx.compose.ui.graphics.Color(0xFFE6EBF1)
+
+/**
+ * The seven icon styles, each previewed on [layer] itself (an icon, or a group of icons such as
+ * the weather picture). Tapping one restyles every icon in it; shapes and colors stay.
+ */
+@Composable
+fun IconStylePicker(layer: Layer, vm: EditorViewModel) {
+    val current = layer.iconStyle()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Icon style", style = MaterialTheme.typography.labelLarge)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(IconStyle.entries) { s ->
+                val preview = remember(layer, s) { layer.withIconStyle(s) }
+                ThumbnailTile(s.label, s == current, { vm.editSelected("icon-style") { it.withIconStyle(s) } }) {
+                    Box(Modifier.fillMaxSize().background(if (s == IconStyle.Neumorphic) SoftSurface else ThumbBackdrop)) {
+                        LayerThumbnail(preview, Modifier.fillMaxSize(), padding = 0.16f)
+                    }
+                }
+            }
+        }
+        Text(
+            "The shape stays the same. Line art and Duotone draw in the icon's color; Neumorphic uses it as the surface, so put it on a card of the same color.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun IconPanel(layer: Layer.Icon, tab: IconTab, state: EditorState, vm: EditorViewModel) {
     when (tab) {
-        IconTab.Icon -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconSet.all.forEach { ic ->
-                ThumbnailTile(ic.label, ic.key == layer.icon, { vm.editSelected { (it as Layer.Icon).copy(icon = ic.key) } }, size = 52.dp) {
-                    Box(Modifier.fillMaxSize().background(ThumbBackdrop)) {
-                        LayerThumbnail(Layer.Icon(id = "i-${ic.key}", frame = Frame(0f, 0f, 24f, 24f), icon = ic.key), Modifier.fillMaxSize(), padding = 0.22f)
+        IconTab.Style -> IconStylePicker(layer, vm)
+        IconTab.Icon -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Illustrations", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                (ArtIcons.all + ArtIcons.orbs).forEach { a ->
+                    ThumbnailTile(a.label, a.key == layer.icon, { vm.editSelected { (it as Layer.Icon).copy(icon = a.key) } }, size = 52.dp) {
+                        Box(Modifier.fillMaxSize().background(if (layer.style == IconStyle.Neumorphic) SoftSurface else ThumbBackdrop)) {
+                            LayerThumbnail(Layer.Icon(id = "a-${a.key}", frame = Frame(0f, 0f, 64f, 64f), icon = a.key, style = layer.style, fill = layer.fill), Modifier.fillMaxSize(), padding = 0.14f)
+                        }
+                    }
+                }
+            }
+            Text("Symbols", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconSet.all.forEach { ic ->
+                    ThumbnailTile(ic.label, ic.key == layer.icon, { vm.editSelected { (it as Layer.Icon).copy(icon = ic.key) } }, size = 52.dp) {
+                        Box(Modifier.fillMaxSize().background(ThumbBackdrop)) {
+                            LayerThumbnail(Layer.Icon(id = "i-${ic.key}", frame = Frame(0f, 0f, 24f, 24f), icon = ic.key), Modifier.fillMaxSize(), padding = 0.22f)
+                        }
                     }
                 }
             }
         }
-        IconTab.Color -> FillEditor(layer.fill) { f, k -> vm.editSelected("icon-$k") { (it as Layer.Icon).copy(fill = f) } }
+        IconTab.Color -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (ArtIcons[layer.icon] != null) Text(
+                "Illustrations keep their own colors in Flat, Clay, Paper cut and 3D. This color is the ink for Line art and Duotone, and the surface for Neumorphic.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FillEditor(layer.fill) { f, k -> vm.editSelected("icon-$k") { (it as Layer.Icon).copy(fill = f) } }
+        }
         IconTab.Size -> SizeTab(layer, state.project, vm)
     }
 }

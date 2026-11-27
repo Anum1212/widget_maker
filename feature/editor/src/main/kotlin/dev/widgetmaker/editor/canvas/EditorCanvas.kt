@@ -163,6 +163,8 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
     }
 
     fun resetZoom() { zoom = 1f; pan = Offset.Zero }
+    // A new widget size re-fits the view.
+    androidx.compose.runtime.LaunchedEffect(project.width, project.height) { resetZoom() }
     val currentZoomAt by rememberUpdatedState(::zoomAt)
 
     // A small haptic tick when a snap guide appears.

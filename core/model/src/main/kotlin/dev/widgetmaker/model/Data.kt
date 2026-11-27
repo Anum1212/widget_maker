@@ -173,7 +173,8 @@ object DataFormat {
 
     fun time(t: LocalDateTime, ref: DataRef.Time) = inZone(t, ref.zone).let { z -> DataValue(dateTime(z, ref.pattern), number = z.hour + z.minute / 60.0) }
 
-    fun date(t: LocalDateTime, ref: DataRef.Date) = DataValue(dateTime(inZone(t, ref.zone), ref.pattern))
+    /** Dates that are just a number ("d", "D", "M") carry it as a number too, so bars and rules can use them. */
+    fun date(t: LocalDateTime, ref: DataRef.Date) = dateTime(inZone(t, ref.zone), ref.pattern).let { DataValue(it, number = it.toDoubleOrNull()) }
 
     /** Temperature with no unit letter ("24°"). The number is in the chosen unit, so rules compare what the user sees. */
     fun temperature(celsius: Double, unit: TempUnit): DataValue {

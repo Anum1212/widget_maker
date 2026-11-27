@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import dev.widgetmaker.app.data.ProjectLibraryImpl
 import dev.widgetmaker.model.MediaCommand
+import dev.widgetmaker.model.updateNotes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,6 +61,17 @@ class StudioWidgetProvider : AppWidgetProvider() {
                 }
             }
             ACTION_TORCH -> async { Torch.toggle(context) }
+            ACTION_NOTE_TICK -> {
+                val projectId = intent.getStringExtra(EXTRA_PROJECT) ?: return
+                val layerId = intent.getStringExtra(EXTRA_LAYER) ?: return
+                val line = intent.getIntExtra(EXTRA_LINE, -1).takeIf { it >= 0 } ?: return
+                async {
+                    val store = ProjectLibraryImpl.get(context).storeFor(projectId)
+                    val p = store.load() ?: return@async
+                    // save() redraws every widget showing this design, with the item ticked.
+                    store.save(p.copy(layers = p.layers.updateNotes(layerId) { it.copy(doc = it.doc.toggleChecked(line)) }))
+                }
+            }
             ACTION_MEDIA -> {
                 val cmd = intent.getStringExtra(EXTRA_KEY)?.let { runCatching { MediaCommand.valueOf(it) }.getOrNull() } ?: return
                 sendMediaKey(context, cmd)
@@ -109,6 +121,9 @@ class StudioWidgetProvider : AppWidgetProvider() {
         const val EXTRA_PROJECT = "project"
         const val ACTION_PINNED = "dev.widgetmaker.studio.PINNED"
         const val ACTION_TORCH = "dev.widgetmaker.studio.TORCH"
+        const val ACTION_NOTE_TICK = "dev.widgetmaker.studio.NOTE_TICK"
+        const val EXTRA_LAYER = "layer"
+        const val EXTRA_LINE = "line"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         /** Called after every save: redraw now (forced, since the design changed) and re-plan the next tick. */

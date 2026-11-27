@@ -181,6 +181,35 @@ sealed interface Layer {
         override val tapAction: TapAction? = null,
     ) : Layer
 
+    /**
+     * A note: rich text with headings, bullets, numbered items and checklists. On the home screen
+     * it scrolls when it is longer than its frame, and checklist items tick off with a tap.
+     * [color], [size] and [font] are the defaults; any stretch of text can override them.
+     */
+    @Serializable @SerialName("notes")
+    data class Notes(
+        override val id: String,
+        override val name: String = "Notes",
+        override val frame: Frame,
+        val doc: NoteDoc = NoteDoc(),
+        val font: FontRef = FontRef.BuiltIn(),
+        val size: Float = 15f,
+        val color: Argb = Argb.White,
+        /** Bullets, numbers and checkboxes. */
+        val accent: Argb = Argb.hex(0xFF9B6BFF),
+        val lineSpacing: Float = 1.3f,
+        /** Ticked items are crossed out and faded. */
+        val strikeChecked: Boolean = true,
+        override val blur: Float = 0f,
+        override val frost: Float = 0f,
+        override val visible: Boolean = true,
+        override val locked: Boolean = false,
+        override val opacity: Float = 1f,
+        override val blendMode: BlendMode = BlendMode.Normal,
+        override val rules: List<VisualRule> = emptyList(),
+        override val tapAction: TapAction? = null,
+    ) : Layer
+
     /** A built-in vector icon from [IconSet], fitted into the frame and painted with [fill]. */
     @Serializable @SerialName("icon")
     data class Icon(
@@ -188,6 +217,8 @@ sealed interface Layer {
         override val name: String = "Icon",
         override val frame: Frame,
         val icon: String = "play",
+        /** How it is drawn (flat, line art, clay, 3D…); the shape stays the same. */
+        val style: IconStyle = IconStyle.Flat,
         val fill: Fill = Fill.Solid(Argb.White),
         override val blur: Float = 0f,
         override val frost: Float = 0f,
@@ -270,6 +301,7 @@ fun Layer.withBase(
     is Layer.Icon -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
     is Layer.MonthGrid -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
     is Layer.WordClock -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
+    is Layer.Notes -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
 }
 
 /** Plain text of a text layer with chips resolved. */
@@ -337,6 +369,7 @@ fun Layer.withRules(rules: List<VisualRule>): Layer = when (this) {
     is Layer.Icon -> copy(rules = rules)
     is Layer.MonthGrid -> copy(rules = rules)
     is Layer.WordClock -> copy(rules = rules)
+    is Layer.Notes -> copy(rules = rules)
 }
 
 fun Layer.withTapAction(action: TapAction?): Layer = when (this) {
@@ -348,6 +381,7 @@ fun Layer.withTapAction(action: TapAction?): Layer = when (this) {
     is Layer.Icon -> copy(tapAction = action)
     is Layer.MonthGrid -> copy(tapAction = action)
     is Layer.WordClock -> copy(tapAction = action)
+    is Layer.Notes -> copy(tapAction = action)
 }
 
 /** Which clock hand a spinning group is. 0° points up (12 o'clock). */

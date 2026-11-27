@@ -17,6 +17,10 @@ import dev.widgetmaker.app.providers.DeviceData
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.DataUsage
 import dev.widgetmaker.model.Flips
+import dev.widgetmaker.model.Layer
+import dev.widgetmaker.model.LineKind
+import dev.widgetmaker.model.RuleEngine
+import dev.widgetmaker.model.geometry.Rect
 import dev.widgetmaker.model.Placement
 import dev.widgetmaker.model.ScaleMode
 import dev.widgetmaker.model.TapAction
@@ -156,13 +160,23 @@ object WidgetUpdater {
         // Under the animation the widget shows each card halfway: new top half, old bottom half.
         val halfway = if (old == null) emptyMap() else cards.associate { it.group.id to FlipFrame(old, 0.5f) }
 
+        val listed = listedNotes(project, data)
+
         fun variant(size: SizeF): RemoteViews {
             val w = (size.width * density).roundToInt().coerceAtLeast(1)
             val h = (size.height * density).roundToInt().coerceAtLeast(1)
             // Frosted layers blur the matching piece of the wallpaper, once we know where the widget sits.
             val backdrop = if (frosted) GlassBackdrop.forView(context, id, w, h, Placement.compute(mode, project.width, project.height, w.toFloat(), h.toFloat())) else null
-            val r = BitmapRenderer.render(project, w, h, data, renderer, mode, maxPixels = budget, flips = halfway, backdrop = backdrop)
+            // A note becomes a scrolling list on top of the picture, so the picture leaves its text out.
+            renderer.listedNotes = listed.map { it.id }.toSet()
+            val r = try {
+                BitmapRenderer.render(project, w, h, data, renderer, mode, maxPixels = budget, flips = halfway, backdrop = backdrop)
+            } finally {
+                renderer.listedNotes = emptySet()
+            }
             return RemoteViews(context.packageName, R.layout.widget_root).apply {
+                val note = listed.firstOrNull()
+                if (note == null) setViewVisibility(R.id.note_box, android.view.View.GONE) else noteList(context, id, project.id, note, r.placement, w, h, renderer)
                 setImageViewBitmap(R.id.widget_image, r.bitmap)
                 setOnClickPendingIntent(R.id.widget_root, openEditor(context, id, project.id))
                 // Flip cards: the old top half falls, then the new bottom half rises over the halfway image.
@@ -210,9 +224,57 @@ object WidgetUpdater {
 
         return when {
             sizes.size == 1 -> variant(sizes.single())
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> RemoteViews(sizes.associateWith { variant(it) })
+            // Note rows are many pictures, so a widget with a note keeps to two sizes.
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> RemoteViews(sizes.take(if (listed.isEmpty()) sizes.size else 2).associateWith { variant(it) })
             else -> RemoteViews(variant(sizes[1]), variant(sizes[0])) // (landscape, portrait)
         }
+    }
+
+    /**
+     * Notes shown as a scrolling list: the first visible, unrotated notes layer at the top level.
+     * Needs Android 12 for lists without a service; older versions keep the note in the picture.
+     */
+    private fun listedNotes(project: WidgetProject, data: DataSnapshot): List<Layer.Notes> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return emptyList()
+        return project.layers.map { RuleEngine.apply(it, data) }
+            .filterIsInstance<Layer.Notes>().filter { it.visible && it.opacity > 0f && it.frame.rotation == 0f }.take(1)
+    }
+
+    /** Puts [note]'s lines in the scrolling list over its place in the widget. */
+    private fun RemoteViews.noteList(
+        context: Context, widgetId: Int, projectId: String, note: Layer.Notes,
+        placement: Placement, w: Int, h: Int, renderer: WidgetRenderer,
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val f = note.frame
+        val box = placement.map(Rect(f.x, f.y, f.x + f.width, f.y + f.height))
+        setViewVisibility(R.id.note_box, android.view.View.VISIBLE)
+        setViewPadding(
+            R.id.note_box,
+            box.left.roundToInt().coerceIn(0, w), box.top.roundToInt().coerceIn(0, h),
+            (w - box.right).roundToInt().coerceIn(0, w), (h - box.bottom).roundToInt().coerceIn(0, h),
+        )
+        // Rows are pictures; keep them sharp but within the launcher's memory for widget updates.
+        val rowsHeight = renderer.notes.rows(note, f.width).sumOf { it.height.toDouble() }.toFloat().coerceAtLeast(1f)
+        val ppu = minOf(placement.scale, kotlin.math.sqrt(450_000f / (f.width * rowsHeight)), 3f).coerceAtLeast(0.5f)
+        val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
+        for ((row, bmp) in renderer.notes.rowBitmaps(note, ppu)) {
+            val rv = RemoteViews(context.packageName, R.layout.note_row)
+            rv.setImageViewBitmap(R.id.note_row_img, bmp)
+            if (row.kind == LineKind.Check) {
+                rv.setOnClickFillInIntent(R.id.note_row_img, Intent().putExtra(StudioWidgetProvider.EXTRA_LAYER, note.id).putExtra(StudioWidgetProvider.EXTRA_LINE, row.index))
+            }
+            items.addItem(row.index.toLong(), rv)
+        }
+        setRemoteAdapter(R.id.note_list, items.build())
+        setPendingIntentTemplate(
+            R.id.note_list,
+            PendingIntent.getBroadcast(
+                context, widgetId * 100 + 90,
+                Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_NOTE_TICK).putExtra(StudioWidgetProvider.EXTRA_PROJECT, projectId),
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        )
     }
 
     /**

@@ -41,6 +41,13 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     private val layerPaint = Paint()
     private val cache = RenderCache()
     private val text = TextRenderer(assets, cache)
+    /** Draws notes layers; also used for the home screen's scrolling note rows. */
+    val notes = NotesPainter(assets)
+    /**
+     * Notes layers the home screen shows as a scrolling list instead. Only their text is left out:
+     * the list sits on top of the picture.
+     */
+    var listedNotes: Set<String> = emptySet()
     /** Flip cards mid-turn during the current [draw] call, by group id. */
     private var flips: Map<String, FlipFrame> = emptyMap()
     private val shadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
@@ -148,6 +155,7 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         is Layer.Icon -> drawIcon(canvas, l)
         is Layer.MonthGrid -> drawMonthGrid(canvas, l, data)
         is Layer.WordClock -> drawWordClock(canvas, l, data)
+        is Layer.Notes -> if (l.id !in listedNotes) notes.draw(canvas, l) else Unit
         is Layer.Group -> drawGroup(canvas, l, data)
     }
 
@@ -487,7 +495,22 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     }
 
     /** An [IconSet] icon, scaled from its 24×24 grid to fit the frame (centered, aspect kept). */
+    private val artPainter = ArtPainter()
+
     private fun drawIcon(canvas: Canvas, layer: Layer.Icon) {
+        val ink = dev.widgetmaker.model.TextLooks.mainColor(layer.fill).value
+        val art = cache.artShapes(layer.icon)
+        // Illustrations, and plain glyphs in any style but Flat, go through the style painter.
+        if (art != null || layer.style != dev.widgetmaker.model.IconStyle.Flat) {
+            val shapes = art ?: cache.glyphShapes(layer.icon, ink) ?: return
+            val s = min(layer.frame.width, layer.frame.height) / 64f
+            val save = canvas.save()
+            canvas.translate((layer.frame.width - 64f * s) / 2f, (layer.frame.height - 64f * s) / 2f)
+            canvas.scale(s, s)
+            artPainter.draw(canvas, shapes, layer.style, ink)
+            canvas.restoreToCount(save)
+            return
+        }
         val path = cache.iconPath(layer.icon) ?: return
         val w = layer.frame.width
         val h = layer.frame.height

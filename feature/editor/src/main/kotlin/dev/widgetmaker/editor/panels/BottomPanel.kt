@@ -73,6 +73,7 @@ import dev.widgetmaker.model.DataRef
 import dev.widgetmaker.model.Fill
 import dev.widgetmaker.model.GroupLayout
 import dev.widgetmaker.model.Layer
+import dev.widgetmaker.model.iconStyle
 import dev.widgetmaker.model.ProgressStyle
 import dev.widgetmaker.model.ShapeSpec
 import dev.widgetmaker.model.TextSegment
@@ -116,6 +117,7 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
         is Layer.Icon -> IconTab.entries.map { it.label }
         is Layer.MonthGrid -> MonthTab.entries.map { it.label }
         is Layer.WordClock -> WordTab.entries.map { it.label }
+        is Layer.Notes -> NotesTab.entries.map { it.label }
     } + "Glass" // every layer: opacity, blur and frost
     val kind = layer::class.simpleName ?: "Layer"
     val tabIndex = (state.panelTabs[kind] ?: 0).coerceIn(0, tabs.lastIndex)
@@ -164,6 +166,7 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
             is Layer.Icon -> IconPanel(layer, IconTab.entries[tabIndex], state, vm)
             is Layer.MonthGrid -> MonthPanel(layer, MonthTab.entries[tabIndex], state, vm)
             is Layer.WordClock -> WordClockPanel(layer, WordTab.entries[tabIndex], state, vm)
+            is Layer.Notes -> NotesPanel(layer, NotesTab.entries[tabIndex], state, vm)
         }
     }
 }
@@ -272,6 +275,7 @@ private fun GroupPanel(group: Layer.Group, tab: GroupTab, state: EditorState, vm
     fun edit(k: String?, f: (Layer.Group) -> Layer.Group) = vm.editSelected(k) { f(it as Layer.Group) }
     when (tab) {
         GroupTab.Layout -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (group.iconStyle() != null) IconStylePicker(group, vm)
             ClockHandPicker(group, vm)
             FlipPicker(group, vm)
             val options = listOf<Pair<String, GroupLayout>>("Freeform" to GroupLayout.Freeform, "Auto-Row" to GroupLayout.AutoRow(), "Auto-Column" to GroupLayout.AutoColumn())

@@ -31,6 +31,7 @@ object Bundle {
                 is Layer.Text -> (l.style.font as? FontRef.Asset)?.let { out += it.assetId }
                 is Layer.MonthGrid -> (l.font as? FontRef.Asset)?.let { out += it.assetId }
                 is Layer.WordClock -> (l.font as? FontRef.Asset)?.let { out += it.assetId }
+                is Layer.Notes -> (listOf(l.font) + l.doc.runs.mapNotNull { it.style.font }).forEach { f -> (f as? FontRef.Asset)?.let { out += it.assetId } }
                 is Layer.Group -> walk(l.children)
                 else -> Unit
             }

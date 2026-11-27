@@ -74,7 +74,7 @@ object ClockParts {
 // ---- Element library ---------------------------------------------------------------------------
 
 enum class ElementCategory(val label: String) {
-    Time("Time"), Date("Date"), Weather("Weather"), Calendar("Calendar"), Music("Music"), System("Quick settings"), Clock("Clock face"), Glass("Glass"), Icons("Icons"),
+    Time("Time"), Date("Date"), Weather("Weather"), Calendar("Calendar"), Notes("Notes"), Music("Music"), System("Quick settings"), Clock("Clock face"), Glass("Glass"), Art("Art icons"), Icons("Icons"),
 }
 
 /** A ready-made piece the user drops onto the canvas. [build] makes a fresh layer at the origin. */
@@ -332,6 +332,22 @@ object Elements {
         add(Element("frosted_card", "Frosted card", ElementCategory.Glass) { Glass.frosted() })
         add(Element("frosted_pill", "Frosted pill", ElementCategory.Glass) { Glass.frosted(220f, 64f, pill = true, name = "Frosted pill") })
         add(Element("frosted_red", "Red tinted glass", ElementCategory.Glass) { Glass.frosted(tint = Argb.hex(0xFFE53935), name = "Tinted glass") })
+
+        // Notes: rich text with checklists that tick off on the home screen and scroll when long.
+        add(Element("notes_check", "Checklist", ElementCategory.Notes) { NoteSamples.notes(Frame(0f, 0f, 220f, 150f), NoteSamples.checklistDoc()) })
+        add(Element("notes_rich", "Rich note", ElementCategory.Notes) { NoteSamples.notes(Frame(0f, 0f, 220f, 150f), NoteSamples.richDoc()) })
+        add(Element("notes_blank", "Empty note", ElementCategory.Notes) { NoteSamples.notes(Frame(0f, 0f, 220f, 120f), NoteDoc("Note")) })
+
+        // Illustrated icons: the sky-following weather picture in every style, then each picture.
+        IconStyle.entries.forEach { s ->
+            add(Element("weather_art_${s.name.lowercase()}", "Weather · ${s.label}", ElementCategory.Art) { weatherArt(s).let { g -> g.copy(name = "Weather art (${s.label})") } })
+        }
+        add(Element("day_orb", "Time of day orb", ElementCategory.Art) { dayPartOrb() })
+        add(Element("day_orb_paper", "Time of day orb · Paper cut", ElementCategory.Art) { dayPartOrb(IconStyle.Paper) })
+        add(Element("moon_phase", "Moon phase", ElementCategory.Art) { moonArt() })
+        (ArtIcons.all + ArtIcons.orbs + ArtIcons.moonPhases).forEach { a ->
+            add(Element(a.key, a.label, ElementCategory.Art) { Layer.Icon(id = newId(), name = a.label, frame = Frame(0f, 0f, 64f, 64f), icon = a.key) })
+        }
 
         // Plain icons, for decoration or your own buttons.
         IconSet.all.forEach { ic ->

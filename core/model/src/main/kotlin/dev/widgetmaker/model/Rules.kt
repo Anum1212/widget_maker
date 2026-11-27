@@ -110,6 +110,7 @@ object RuleEngine {
             is Layer.Icon -> layer.copy(fill = e.fill)
             is Layer.MonthGrid -> layer.copy(todayFill = e.fill)
             is Layer.WordClock -> layer.copy(litFill = e.fill)
+            is Layer.Notes -> (e.fill as? Fill.Solid)?.let { layer.copy(color = it.color) } ?: layer
             else -> layer
         }
         is Effect.SetStrokeColor -> when (layer) {

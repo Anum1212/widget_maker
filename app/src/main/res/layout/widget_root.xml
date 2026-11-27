@@ -347,4 +347,23 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
     </FrameLayout>
+
+    <!--
+      A notes layer: a scrolling list placed over the layer by padding, like the tap slots.
+      Each row is one line of the note drawn by the shared renderer; tapping a checklist row ticks it.
+    -->
+    <FrameLayout
+        android:id="@+id/note_box"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+        <ListView
+            android:id="@+id/note_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:listSelector="@android:color/transparent"
+            android:scrollbars="none" />
+    </FrameLayout>
 </FrameLayout>

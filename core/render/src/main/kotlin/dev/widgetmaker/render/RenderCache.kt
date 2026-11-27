@@ -55,4 +55,19 @@ internal class RenderCache {
     fun iconPath(key: String): Path? = icons.getOrPut(key) {
         dev.widgetmaker.model.IconSet[key]?.let { runCatching { androidx.core.graphics.PathParser.createPathFromPathData(it.pathData) }.getOrNull() }
     }
+
+    private val art = HashMap<String, List<ArtShape>?>()
+
+    /** An illustrated icon's pieces, built once. Null for a key that isn't an illustration. */
+    fun artShapes(key: String): List<ArtShape>? = art.getOrPut(key) {
+        dev.widgetmaker.model.ArtIcons[key]?.let { runCatching { ArtGeometry.build(it) }.getOrNull() }
+    }
+
+    private val glyphs = HashMap<Pair<String, Int>, List<ArtShape>>()
+
+    /** A plain glyph as one styled piece in [color]. */
+    fun glyphShapes(key: String, color: Int): List<ArtShape>? {
+        val p = iconPath(key) ?: return null
+        return glyphs.getOrPut(key to color) { ArtGeometry.glyph(p, color) }
+    }
 }

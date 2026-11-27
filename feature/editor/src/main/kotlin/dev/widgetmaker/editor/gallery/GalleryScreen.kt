@@ -64,9 +64,12 @@ import dev.widgetmaker.editor.LocalDataSnapshot
 import dev.widgetmaker.editor.LocalRenderer
 import dev.widgetmaker.editor.ProjectLibrary
 import dev.widgetmaker.editor.ProjectSummary
+import dev.widgetmaker.model.SmartCompose
 import dev.widgetmaker.model.Template
 import dev.widgetmaker.model.Templates
+import dev.widgetmaker.model.Topic
 import dev.widgetmaker.model.WidgetProject
+import dev.widgetmaker.model.WidgetSize
 import dev.widgetmaker.model.withSwitches
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -75,11 +78,15 @@ private val Backdrop = Brush.linearGradient(listOf(Color(0xFF2B1E5C), Color(0xFF
 
 /** The home of the app: every saved design, plus "New widget" and import. */
 @Composable
-fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit) {
+fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (String) -> Unit = {}) {
     val projects by library.projects.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var templatesOpen by remember { mutableStateOf(false) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(GalleryTab.All) }
+    // Built once, so the previews hold still.
+    val previews = remember { Templates.gallery.associate { it.key to it.build() } }
+    var sizing by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf<ProjectSummary?>(null) }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -117,42 +124,88 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit) {
                     }
                 }
             }
-            item {
+            // One wide button for a new widget, centered across the top.
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Surface(
                     onClick = { templatesOpen = true },
-                    shape = MaterialTheme.shapes.large,
+                    shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1.05f),
+                    modifier = Modifier.fillMaxWidth().height(72.dp),
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onPrimary)
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.size(12.dp))
                         Text("New widget", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
             }
-            items(projects.orEmpty(), key = { it.id }) { p ->
-                ProjectCard(
-                    p, library, onOpen = { onOpen(p.id) },
-                    onExport = { exporting = p; exporter.launch("${p.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "widget" }}.widget.zip") },
-                )
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(Tabs.size) { i ->
+                        androidx.compose.material3.FilterChip(selected = tab == Tabs[i], onClick = { tab = Tabs[i] }, label = { Text(Tabs[i].label) })
+                    }
+                }
+            }
+            val mine = projects.orEmpty()
+            if (tab == GalleryTab.All || tab == GalleryTab.Mine) {
+                items(mine, key = { it.id }) { p ->
+                    ProjectCard(
+                        p, library, onOpen = { onOpen(p.id) }, onPin = { onPin(p.id) },
+                        onExport = { exporting = p; exporter.launch("${p.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "widget" }}.widget.zip") },
+                    )
+                }
+                if (tab == GalleryTab.Mine && projects != null && mine.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            "Widgets you make or edit show here.", style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                }
+            }
+            if (tab != GalleryTab.Mine) {
+                val shown = tab.topic?.let { SmartCompose.designsFor(it) } ?: Templates.gallery
+                items(shown, key = { "t-${it.key}" }) { t ->
+                    DesignCard(
+                        t, previews.getValue(t.key),
+                        onEdit = { scope.launch { onOpen(library.create(t.build())) } },
+                        onPin = {
+                            scope.launch {
+                                val id = library.create(t.build())
+                                onPin(id)
+                                snackbar.showSnackbar("“${t.title}” is in Mine. Edit it there any time.")
+                            }
+                        },
+                    )
+                }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
 
     if (templatesOpen) {
-        TemplateSheet(onDismiss = { templatesOpen = false }) { t ->
+        NewWidgetSheet(onDismiss = { templatesOpen = false }, onBlank = { templatesOpen = false; sizing = true }) { p ->
             templatesOpen = false
-            scope.launch { onOpen(library.create(t.build())) }
+            scope.launch { onOpen(library.create(p)) }
+        }
+    }
+    // A blank canvas starts with its size; it can be changed any time in the editor.
+    if (sizing) {
+        SizeSheet(
+            title = "Widget size", startColumns = 2, startRows = 2, confirm = "Create",
+            note = "How many home-screen cells it covers. You can change it later from the editor's top bar.",
+            onDismiss = { sizing = false },
+        ) { c, r ->
+            sizing = false
+            scope.launch { onOpen(library.create(WidgetSize.blank(c, r))) }
         }
     }
 }
 
 @Composable
-private fun ProjectCard(p: ProjectSummary, library: ProjectLibrary, onOpen: () -> Unit, onExport: () -> Unit) {
+private fun ProjectCard(p: ProjectSummary, library: ProjectLibrary, onOpen: () -> Unit, onPin: () -> Unit, onExport: () -> Unit) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -178,6 +231,8 @@ private fun ProjectCard(p: ProjectSummary, library: ProjectLibrary, onOpen: () -
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More for ${p.name}") }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onOpen() })
+                        DropdownMenuItem(text = { Text("Add to home screen") }, onClick = { menu = false; onPin() })
                         DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
                         DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menu = false; scope.launch { library.duplicate(p.id) } })
                         DropdownMenuItem(text = { Text("Export as .zip") }, onClick = { menu = false; onExport() })
@@ -234,50 +289,6 @@ fun DesignPreview(project: WidgetProject, modifier: Modifier = Modifier) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TemplateSheet(onDismiss: () -> Unit, onPick: (Template) -> Unit) {
-    // Built once per opening, so the previews are stable.
-    val previews = remember { Templates.gallery.associateWith { it.build() } }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Text("Start from…", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
-        // Style packs: pick one to see just its designs.
-        val packs = listOf("All") + Templates.gallery.map { it.pack }.distinct()
-        var pack by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("All") }
-        androidx.compose.foundation.lazy.LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            modifier = Modifier.padding(top = 8.dp),
-        ) {
-            items(packs.size) { i ->
-                androidx.compose.material3.FilterChip(selected = packs[i] == pack, onClick = { pack = packs[i] }, label = { Text(packs[i]) })
-            }
-        }
-        val shown = if (pack == "All") Templates.gallery else Templates.gallery.filter { it.pack == pack }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.navigationBarsPadding(),
-        ) {
-            items(shown, key = { it.key }) { t ->
-                Surface(onClick = { onPick(t) }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Column {
-                        Box(Modifier.fillMaxWidth().aspectRatio(1.6f).background(Backdrop)) {
-                            DesignPreview(previews.getValue(t), Modifier.fillMaxSize().padding(10.dp))
-                        }
-                        Column(Modifier.padding(10.dp)) {
-                            Text(t.title, style = MaterialTheme.typography.labelLarge)
-                            Text("${t.gridColumns}×${t.gridRows} · ${t.description}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 private fun ago(ms: Long): String {
     val mins = (System.currentTimeMillis() - ms) / 60_000
     return when {
@@ -285,5 +296,41 @@ private fun ago(ms: Long): String {
         mins < 60 -> "Edited $mins min ago"
         mins < 24 * 60 -> "Edited ${mins / 60} h ago"
         else -> "Edited ${mins / 1440} days ago"
+    }
+}
+
+/** The tabs over the grid: everything, your own widgets, then one per topic. */
+enum class GalleryTab(val label: String, val topic: Topic?) {
+    All("All", null), Mine("Mine", null),
+    Clock("Clock", Topic.Clock), Date("Date", Topic.Date), Weather("Weather", Topic.Weather), Sun("Sun & moon", Topic.Day),
+    Notes("Notes", Topic.Notes), Calendar("Calendar", Topic.Calendar), Battery("Battery", Topic.Battery),
+    Music("Music", Topic.Music), Health("Health", Topic.Steps),
+}
+
+private val Tabs = GalleryTab.entries
+
+/** A ready-made design. Editing or placing it saves your own copy, which then shows under Mine. */
+@Composable
+private fun DesignCard(t: Template, preview: WidgetProject, onEdit: () -> Unit, onPin: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Surface(onClick = onEdit, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column {
+            Box(Modifier.fillMaxWidth().aspectRatio(1.6f).background(Backdrop)) {
+                DesignPreview(preview, Modifier.fillMaxSize().padding(8.dp))
+            }
+            Row(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${t.gridColumns}×${t.gridRows}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More for ${t.title}") }
+                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
+                        DropdownMenuItem(text = { Text("Add to home screen") }, onClick = { menu = false; onPin() })
+                    }
+                }
+            }
+        }
     }
 }

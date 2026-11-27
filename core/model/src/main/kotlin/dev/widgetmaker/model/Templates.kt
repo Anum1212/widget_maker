@@ -48,31 +48,14 @@ object Templates {
 
     /** Starter designs offered in the "New widget" gallery. Each build makes fresh ids. */
     val gallery: List<Template> = listOf(
-        Template("starter", "Clock & battery", "Frosted card with time, date and a battery ring", 4, 2, ::starter),
-        Template("minimal12", "Minimal 12-hour", "Big clock with AM/PM and the date, no card", 4, 2, ::minimal12h),
-        Template("music", "Now playing", "Song, artist and play controls", 4, 2, ::nowPlaying),
-        Template("weather", "Weather", "Temperature, sky, and the high and low for today", 2, 2, ::weather),
-        Template("agenda", "Up next", "Your next calendar event and when it starts", 4, 2, ::upNext),
-        Template("battery", "Battery bar", "Slim bar that turns red when low", 4, 1, ::batteryBar),
-        Template("dayring", "Day ring", "A ring that fills as the day goes by", 2, 2, ::dayRing),
-        Template("hexanalog", "Hex analog", "Hexagon face with numbers, hands and a date dot", 2, 2, ::hexAnalog),
-        Template("bento", "Bento quick settings", "Eight tiles that light up red when on", 4, 2, ::bentoQuickSettings),
-        Template("stacked", "Stacked clock", "Hour over minutes, with the weekday", 2, 2, ::stackedClock),
-        Template("musicbar", "Music bar", "Song, artist and controls in a pill", 4, 1, ::musicBar),
-        Template("weathercard", "Weather card", "Icon that follows the sky, city, high/low and a little scene", 4, 2, ::weatherCard),
-        Template("yourday", "Your day", "Date, weather, next event and the month, with a tap for each", 4, 2, ::yourDay),
-        Template("flipclock", "Flip clock", "Hours and minutes on cards that flip over as time passes", 4, 2, ::flipClock),
-        Template("glassclock", "Glass clock", "Stacked time and date on neon glass", 2, 2, Glass::clock, pack = "Glass"),
-        Template("glassbattery", "Glass battery", "Charge ring with a bolt while charging, on neon glass", 2, 2, Glass::battery, pack = "Glass"),
-        Template("glassweather", "Glass weather", "Sky icon, temperature and high/low on neon glass", 2, 2, Glass::weather, pack = "Glass"),
-        Template("glassbig", "Glass big clock", "Big time with AM/PM and the date on a wide glass card", 4, 2, Glass::bigClock, pack = "Glass"),
-        Template("frostclock", "Frosted clock", "Big time and date on frosted glass that blurs your wallpaper", 4, 2, Glass::frostedClock, pack = "Glass"),
-        Template("frostweather", "Frosted weather", "Sky, temperature and low/high on frosted glass", 2, 2, Glass::frostedWeather, pack = "Glass"),
-        Template("frostdate", "Frosted date", "Weekday, day and month in a frosted pill", 4, 1, Glass::frostedDatePill, pack = "Glass"),
-        Template("tintbattery", "Tinted battery", "Battery as ten bars on red tinted glass", 2, 2, Glass::tintedBattery, pack = "Glass"),
-    ) + StylePacks.templates + listOf(
-        Template("blank", "Blank", "Start from an empty canvas", 4, 2, ::blank),
-    )
+        Template("tilesorb", "Tiles & orb", "Time on white tiles over a dark card, with the date, weather and a time-of-day orb", 4, 2, ::tilesAndOrb, pack = "Tiles"),
+        Template("tiles12h", "Tiles 12-hour", "12-hour time on tiles flush with a dark card, and an orb for morning, evening or night", 4, 2, ::tiles12h, pack = "Tiles"),
+    ) + Clean.templates + Violet.templates + Combos.templates
+
+    /** The designs a fresh install starts with, in the widget list. */
+    fun preinstalled(): List<WidgetProject> = listOf(tilesAndOrb(), tiles12h())
+
+    // A blank canvas isn't a template: the gallery offers it first, with a size picker (WidgetSize.blank).
 
     /**
      * Light weather card with the auto weather icon, temperature, city, conditions and high/low.
@@ -207,6 +190,97 @@ object Templates {
         return WidgetProject(
             id = newId(), name = "Flip clock",
             layers = listOf(slab, card("Hours", ClockPart.Hour, "HH", 14f), card("Minutes", ClockPart.Minute, "mm", 176f)),
+        )
+    }
+
+    /**
+     * Two white time tiles standing over the top edge of a dark card, with the date, weekday and
+     * conditions under them, and a time-of-day orb with the temperature on the right.
+     */
+    fun tilesAndOrb(): WidgetProject {
+        val card = Layer.Shape(
+            id = newId(), name = "Card", frame = Frame(6f, 56f, 308f, 98f), shape = ShapeSpec.Rectangle(CornerRadii.all(12f)),
+            fill = Fill.Radial(listOf(ColorStop(0f, Argb.hex(0xFF404040)), ColorStop(1f, Argb.hex(0xFF050505))), centerX = 0.42f, centerY = 0.4f, radius = 0.62f),
+            shadows = listOf(Shadow(Argb.hex(0x59000000), 0f, 4f, 10f)),
+        )
+        val ink = Fill.Solid(Argb.hex(0xFF3C3C3C))
+        fun tile(name: String, x: Float) = Layer.Shape(
+            id = newId(), name = "$name tile", frame = Frame(x, 14f, 74f, 74f), shape = ShapeSpec.Rectangle(CornerRadii.all(8f)),
+            fill = Fill.Solid(Argb.hex(0xFFF8F8F8)), shadows = listOf(Shadow(Argb.hex(0x33000000), 0f, 2f, 6f)),
+        )
+        fun digits(name: String, x: Float, pattern: String) = text(
+            name, Frame(x, 14f, 74f, 74f), TextStyleSpec(size = 50f, weight = 200, fill = ink, letterSpacing = -0.02f),
+            TextSegment.Chip(DataRef.Time(pattern)),
+        )
+        fun line(name: String, y: Float, seg: TextSegment) = text(
+            name, Frame(22f, y, 164f, 18f),
+            TextStyleSpec(size = 14f, weight = 400, case = TextCase.Upper, letterSpacing = 0.14f), seg,
+        )
+        val temp = text(
+            "Temperature", Frame(196f, 122f, 100f, 26f), TextStyleSpec(size = 21f, weight = 400, letterSpacing = 0.08f),
+            TextSegment.Chip(DataRef.Weather(WeatherField.Temperature)), TextSegment.Plain("C"),
+        )
+        return WidgetProject(
+            id = newId(), name = "Tiles & orb",
+            layers = listOf(
+                card, tile("Hours", 22f), tile("Minutes", 112f), digits("Hours", 22f, "HH"), digits("Minutes", 112f, "mm"),
+                line("Date", 92f, TextSegment.Chip(DataRef.Date("dd/MM/yyyy"))),
+                line("Weekday", 112f, TextSegment.Chip(DataRef.Date("EEEE"))),
+                line("Conditions", 132f, TextSegment.Chip(DataRef.Weather(WeatherField.Condition))),
+                dayOrb(Frame(222f, 64f, 48f, 48f)), temp,
+            ),
+        )
+    }
+
+    /** The time-of-day orb ([dayPartOrb]) fitted to [frame]. */
+    private fun dayOrb(frame: Frame) = dayPartOrb().let { g ->
+        g.copy(frame = frame, children = g.children.map { it.withBase(frame = Frame(0f, 0f, frame.width, frame.height)) })
+    }
+
+    /**
+     * 12-hour time (no AM/PM) on two tiles that sit flush with the card's left edge: the hour tile
+     * has one big rounded corner, the minute tile rounds only at the bottom. The orb follows the
+     * time of day.
+     */
+    fun tiles12h(): WidgetProject {
+        val card = Layer.Shape(
+            id = newId(), name = "Card", frame = Frame(6f, 50f, 308f, 104f),
+            shape = ShapeSpec.Rectangle(CornerRadii(topStart = 0f, topEnd = 0f, bottomEnd = 14f, bottomStart = 14f)),
+            fill = Fill.Radial(listOf(ColorStop(0f, Argb.hex(0xFF404040)), ColorStop(1f, Argb.hex(0xFF0A0A0A))), centerX = 0.48f, centerY = 0.5f, radius = 0.62f),
+            shadows = listOf(Shadow(Argb.hex(0x59000000), 0f, 4f, 10f)),
+        )
+        val paper = Fill.Solid(Argb.hex(0xFFF8F8F8))
+        val ink = Fill.Solid(Argb.hex(0xFF3C3C3C))
+        val hourTile = Layer.Shape(
+            id = newId(), name = "Hours tile", frame = Frame(6f, 4f, 80f, 82f),
+            shape = ShapeSpec.Rectangle(CornerRadii(topStart = 14f, topEnd = 0f, bottomEnd = 5f, bottomStart = 0f)), fill = paper,
+        )
+        val minuteTile = Layer.Shape(
+            id = newId(), name = "Minutes tile", frame = Frame(104f, 4f, 86f, 82f),
+            shape = ShapeSpec.Rectangle(CornerRadii(topStart = 0f, topEnd = 0f, bottomEnd = 5f, bottomStart = 5f)), fill = paper,
+        )
+        fun digits(name: String, frame: Frame, pattern: String) = text(
+            name, frame, TextStyleSpec(size = 60f, weight = 200, fill = ink, letterSpacing = -0.02f, autoFit = true),
+            TextSegment.Chip(DataRef.Time(pattern)),
+        )
+        fun line(name: String, y: Float, seg: TextSegment) = text(
+            name, Frame(14f, y, 164f, 20f),
+            TextStyleSpec(size = 15f, weight = 400, case = TextCase.Upper, letterSpacing = 0.14f), seg,
+        )
+        val temp = text(
+            "Temperature", Frame(196f, 120f, 116f, 28f), TextStyleSpec(size = 23f, weight = 400, letterSpacing = 0.08f),
+            TextSegment.Chip(DataRef.Weather(WeatherField.Temperature)), TextSegment.Plain("C"),
+        )
+        return WidgetProject(
+            id = newId(), name = "Tiles 12-hour",
+            layers = listOf(
+                card, hourTile, minuteTile,
+                digits("Hours", Frame(8f, 4f, 76f, 82f), "hh"), digits("Minutes", Frame(106f, 4f, 82f, 82f), "mm"),
+                line("Date", 90f, TextSegment.Chip(DataRef.Date("dd/MM/yyyy"))),
+                line("Weekday", 111f, TextSegment.Chip(DataRef.Date("EEEE"))),
+                line("Conditions", 132f, TextSegment.Chip(DataRef.Weather(WeatherField.Condition))),
+                dayOrb(Frame(226f, 58f, 56f, 56f)), temp,
+            ),
         )
     }
 
@@ -387,4 +461,6 @@ class Template(
     val build: () -> WidgetProject,
     /** The style pack it belongs to, for grouping in the gallery. */
     val pack: String = "Starters",
+    /** What it shows, for the topic pages in "Build a widget". Empty = worked out from [pack]. */
+    val topics: Set<Topic> = emptySet(),
 )

@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
                         null -> {
                             val live by remember { device.stream() }.collectAsState(initial = device.snapshot() as DataSnapshot)
                             CompositionLocalProvider(LocalDataSnapshot provides live) {
-                                GalleryScreen(library, onOpen = { openProject = it })
+                                GalleryScreen(library, onOpen = { openProject = it }, onPin = { id -> dev.widgetmaker.app.widget.HomeScreenControl(this@MainActivity, id).pinWidget() })
                             }
                         }
                         else -> {

@@ -73,7 +73,7 @@ class ElementsTest {
                 is Layer.Group -> l.children.flatMap(::icons)
                 else -> emptyList()
             }
-            icons(layer).forEach { assertNotNull("${e.key} uses unknown icon $it", IconSet[it]) }
+            icons(layer).forEach { assertTrue("${e.key} uses unknown icon $it", isKnownIcon(it)) }
         }
     }
 
