@@ -83,7 +83,6 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var templatesOpen by remember { mutableStateOf(false) }
-    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(GalleryTab.All) }
     // Built once, so the previews hold still.
     val previews = remember { Templates.gallery.associate { it.key to it.build() } }
     var sizing by remember { mutableStateOf(false) }
@@ -105,82 +104,109 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
         }
     }
 
+    // One page per tab; swipe between them. Each page keeps its own scroll position.
+    val pager = androidx.compose.foundation.pager.rememberPagerState { Tabs.size }
+    val grids = Tabs.map { androidx.compose.foundation.lazy.grid.rememberLazyGridState() }
+    // Once the page scrolls, the New button leaves the header for the bottom-right corner.
+    val scrolled by remember {
+        androidx.compose.runtime.derivedStateOf { grids[pager.currentPage].let { it.firstVisibleItemIndex > 0 || it.firstVisibleItemScrollOffset > 48 } }
+    }
+    val newColors = androidx.compose.material3.ButtonDefaults.buttonColors(
+        containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary,
+    )
+
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(160.dp),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.statusBarsPadding().navigationBarsPadding(),
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Widget Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                        Text("Your widgets", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream")) }) {
-                        Icon(Icons.Rounded.FileOpen, "Import a .zip bundle")
-                    }
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).height(56.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Widget Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Your widgets", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-            // One wide button for a new widget, centered across the top.
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Surface(
-                    onClick = { templatesOpen = true },
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth().height(72.dp),
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !scrolled,
+                    enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(),
+                    exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(),
                 ) {
-                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onPrimary)
+                    androidx.compose.material3.Button(onClick = { templatesOpen = true }, colors = newColors) {
+                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("New widget")
+                    }
+                }
+                IconButton(onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream")) }) {
+                    Icon(Icons.Rounded.FileOpen, "Import a .zip bundle")
+                }
+            }
+            // The tabs stay put while the page under them scrolls.
+            androidx.compose.material3.ScrollableTabRow(
+                selectedTabIndex = pager.currentPage, edgePadding = 16.dp,
+                containerColor = MaterialTheme.colorScheme.background, divider = {},
+            ) {
+                Tabs.forEachIndexed { i, t ->
+                    androidx.compose.material3.Tab(
+                        selected = pager.currentPage == i,
+                        onClick = { scope.launch { pager.animateScrollToPage(i) } },
+                        text = { Text(t.label) },
+                    )
+                }
+            }
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
+                val tab = Tabs[page]
+                LazyVerticalGrid(
+                    state = grids[page],
+                    columns = GridCells.Adaptive(160.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+                ) {
+                    val mine = projects.orEmpty()
+                    if (tab == GalleryTab.All || tab == GalleryTab.Mine) {
+                        items(mine, key = { it.id }) { p ->
+                            ProjectCard(
+                                p, library, onOpen = { onOpen(p.id) }, onPin = { onPin(p.id) },
+                                onExport = { exporting = p; exporter.launch("${p.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "widget" }}.widget.zip") },
+                            )
                         }
-                        Spacer(Modifier.size(12.dp))
-                        Text("New widget", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(Tabs.size) { i ->
-                        androidx.compose.material3.FilterChip(selected = tab == Tabs[i], onClick = { tab = Tabs[i] }, label = { Text(Tabs[i].label) })
-                    }
-                }
-            }
-            val mine = projects.orEmpty()
-            if (tab == GalleryTab.All || tab == GalleryTab.Mine) {
-                items(mine, key = { it.id }) { p ->
-                    ProjectCard(
-                        p, library, onOpen = { onOpen(p.id) }, onPin = { onPin(p.id) },
-                        onExport = { exporting = p; exporter.launch("${p.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "widget" }}.widget.zip") },
-                    )
-                }
-                if (tab == GalleryTab.Mine && projects != null && mine.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            "Widgets you make or edit show here.", style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp),
-                        )
-                    }
-                }
-            }
-            if (tab != GalleryTab.Mine) {
-                val shown = tab.topic?.let { SmartCompose.designsFor(it) } ?: Templates.gallery
-                items(shown, key = { "t-${it.key}" }) { t ->
-                    DesignCard(
-                        t, previews.getValue(t.key),
-                        onEdit = { scope.launch { onOpen(library.create(t.build())) } },
-                        onPin = {
-                            scope.launch {
-                                val id = library.create(t.build())
-                                onPin(id)
-                                snackbar.showSnackbar("“${t.title}” is in Mine. Edit it there any time.")
+                        if (tab == GalleryTab.Mine && projects != null && mine.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    "Widgets you make or edit show here.", style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp),
+                                )
                             }
-                        },
-                    )
+                        }
+                    }
+                    if (tab != GalleryTab.Mine) {
+                        val shown = tab.topic?.let { SmartCompose.designsFor(it) } ?: Templates.gallery
+                        items(shown, key = { "t-${it.key}" }) { t ->
+                            DesignCard(
+                                t, previews.getValue(t.key),
+                                onEdit = { scope.launch { onOpen(library.create(t.build())) } },
+                                onPin = {
+                                    scope.launch {
+                                        val id = library.create(t.build())
+                                        onPin(id)
+                                        snackbar.showSnackbar("“${t.title}” is in Mine. Edit it there any time.")
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = scrolled,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(),
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(),
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
+        ) {
+            androidx.compose.material3.ExtendedFloatingActionButton(
+                onClick = { templatesOpen = true },
+                containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary,
+                icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New widget") },
+            )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
