@@ -181,7 +181,7 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                         }
                     }
                     if (tab != GalleryTab.Mine) {
-                        val shown = tab.topic?.let { SmartCompose.designsFor(it) } ?: Templates.gallery
+                        val shown = tab.pack?.let { p -> Templates.gallery.filter { it.pack == p } } ?: tab.topic?.let { SmartCompose.designsFor(it) } ?: Templates.gallery
                         items(shown, key = { "t-${it.key}" }) { t ->
                             DesignCard(
                                 t, previews.getValue(t.key),
@@ -329,8 +329,8 @@ private fun ago(ms: Long): String {
 }
 
 /** The tabs over the grid: everything, your own widgets, then one per topic. */
-enum class GalleryTab(val label: String, val topic: Topic?) {
-    All("All", null), Mine("Mine", null),
+enum class GalleryTab(val label: String, val topic: Topic?, val pack: String? = null) {
+    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"),
     Clock("Clock", Topic.Clock), Date("Date", Topic.Date), Weather("Weather", Topic.Weather), Sun("Sun & moon", Topic.Day),
     Notes("Notes", Topic.Notes), Calendar("Calendar", Topic.Calendar), Battery("Battery", Topic.Battery),
     Music("Music", Topic.Music), Health("Health", Topic.Steps),

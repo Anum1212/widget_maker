@@ -1,6 +1,7 @@
 package dev.widgetmaker.editor.text
 
 import android.Manifest
+import kotlinx.coroutines.launch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -207,10 +208,56 @@ fun WeatherSource() {
     var low by remember { mutableStateOf("") }
     var sky by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("") }
+    val online by sources.onlineWeather.collectAsState()
+    var cityText by remember(online.city) { mutableStateOf(online.city) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Rough location only. Without it, online weather falls back to a city the user types.
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        sources.setOnlineWeather(true, granted, cityText)
+        message = if (granted) null else "Without location, pick a city instead."
+    }
     SourceCard("Weather", status.detail, status.connected) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Online weather", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "From Open-Meteo: free, no account. Only your rough location, or the city you pick, is sent.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = online.enabled,
+                onCheckedChange = { on ->
+                    if (on && online.useLocation) askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    else sources.setOnlineWeather(on, online.useLocation, cityText)
+                },
+            )
+        }
+        if (online.enabled) {
+            dev.widgetmaker.editor.panels.Segmented(listOf(true to "My location", false to "A city"), online.useLocation) { useLocation ->
+                if (useLocation) askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                else sources.setOnlineWeather(true, false, cityText)
+            }
+            if (!online.useLocation) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(cityText, { cityText = it }, Modifier.weight(1f), label = { Text("City") }, singleLine = true)
+                    FilledTonalButton(onClick = { sources.setOnlineWeather(true, false, cityText) }, enabled = cityText.isNotBlank() && cityText.trim() != online.city) { Text("Use") }
+                }
+            }
+            FilledTonalButton(
+                onClick = { scope.launch { busy = true; message = sources.updateWeatherNow() ?: "Updated just now."; busy = false } },
+                enabled = !busy,
+            ) { Text(if (busy) "Updating…" else "Update now") }
+            (message ?: online.error.takeIf { it.isNotBlank() })?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+            Text("It updates by itself about every hour.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
         Text(
-            "Widget Studio never goes online. Weather apps that share with Gadgetbridge (for example Breezy Weather) " +
-                "can send it automatically. Or type today's weather in °C:",
+            "Or type today's weather in °C. Weather apps that share with Gadgetbridge can also send it.",
             style = MaterialTheme.typography.bodySmall,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -125,8 +125,25 @@ class DeviceData private constructor(private val context: Context) : DataSources
 
     override fun refresh() {
         _status.value = computeStatus()
+        _online.value = onlineState()
         refreshTick.value++
     }
+
+    private val onlineSettings = OnlineWeatherSettings(context)
+    private fun onlineState() = dev.widgetmaker.editor.OnlineWeatherState(onlineSettings.enabled, onlineSettings.useLocation, onlineSettings.city, onlineSettings.lastError)
+    private val _online = MutableStateFlow(onlineState())
+    override val onlineWeather: StateFlow<dev.widgetmaker.editor.OnlineWeatherState> = _online.asStateFlow()
+
+    override fun setOnlineWeather(enabled: Boolean, useLocation: Boolean, city: String) {
+        onlineSettings.enabled = enabled
+        onlineSettings.useLocation = useLocation
+        onlineSettings.city = city.trim()
+        if (!enabled) onlineSettings.lastError = ""
+        _online.value = onlineState()
+        WeatherSync.schedule(context)
+    }
+
+    override suspend fun updateWeatherNow(): String? = WeatherSync.update(context).also { _online.value = onlineState() }
 
     override fun setManualWeather(tempC: Double, highC: Double?, lowC: Double?, condition: String, city: String) {
         weather.save(WeatherInfo(tempC, highC, lowC, condition, System.currentTimeMillis(), "manual", city.trim()))
@@ -156,7 +173,7 @@ class DeviceData private constructor(private val context: Context) : DataSources
     private fun computeStatus(): Map<DataSource, SourceStatus> {
         val w = weather.current()
         val weatherDetail = when {
-            w == null -> "No weather yet. Connect a weather app or type it in."
+            w == null -> "No weather yet. Turn on online weather, or type it in."
             w.source == "manual" -> "Typed in ${ago(w.updatedAt)}"
             else -> "From ${w.source}, ${ago(w.updatedAt)}"
         }

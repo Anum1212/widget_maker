@@ -8,6 +8,9 @@ enum class DataSource { Media, Weather, Calendar, Steps, ScreenTime, Sun }
 
 data class SourceStatus(val connected: Boolean, val detail: String)
 
+/** Weather fetched online from Open-Meteo, for the phone's rough location or a [city]. [error] is blank when the last try worked. */
+data class OnlineWeatherState(val enabled: Boolean, val useLocation: Boolean, val city: String, val error: String)
+
 /** The app module provides this so the editor can show source status and help the user connect them. */
 interface DataSources {
     val status: StateFlow<Map<DataSource, SourceStatus>>
@@ -17,6 +20,14 @@ interface DataSources {
 
     /** Weather with no weather app connected: the user types the values in. */
     fun setManualWeather(tempC: Double, highC: Double?, lowC: Double?, condition: String, city: String = "")
+
+    val onlineWeather: StateFlow<OnlineWeatherState>
+
+    /** Turns online weather on or off and picks where it is for. Turning it on fetches straight away. */
+    fun setOnlineWeather(enabled: Boolean, useLocation: Boolean, city: String)
+
+    /** Fetches the weather now. Returns a message for the user when it fails, else null. */
+    suspend fun updateWeatherNow(): String?
 
     /** Opens the system screen where the user grants notification access (needed for media). */
     fun mediaAccessIntent(): android.content.Intent

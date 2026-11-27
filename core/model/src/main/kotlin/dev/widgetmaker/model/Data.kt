@@ -138,6 +138,11 @@ object DataFormat {
      *  - `two:` keeps the first two letters ("We"),
      *  - `upper:` and `lower:` change case,
      *  - `digit:<pattern>:<n>` is one digit of a value ("digit:HH:0" is the first hour digit).
+     *  - `words:h`, `words:m` and `words:hm` spell the time out ("twelve", "forty seven", "twelve forty seven"),
+     *  - `2k:<pattern>` puts "2K" before a year ("2k:yy" is "2K26"),
+     *  - `stack:<pattern>` puts each letter on its own line.
+     *  - `words:d` spells the day of the month, `daypart` is Morning, Afternoon, Evening or Night,
+     *    and `rest:<pattern>` drops the first letter ("onday").
      */
     fun dateTime(t: LocalDateTime, pattern: String): String = when {
         pattern == "ord:d" -> t.dayOfMonth.let { "$it${ordinal(it)}" }
@@ -145,6 +150,23 @@ object DataFormat {
         pattern.startsWith("two:") -> dateTime(t, pattern.removePrefix("two:")).take(2)
         pattern.startsWith("upper:") -> dateTime(t, pattern.removePrefix("upper:")).uppercase()
         pattern.startsWith("lower:") -> dateTime(t, pattern.removePrefix("lower:")).lowercase()
+        pattern == "words:h" -> TimeWords.hour(t.hour)
+        pattern == "words:m" -> TimeWords.minute(t.minute)
+        pattern == "words:hm" -> TimeWords.time(t.hour, t.minute)
+        pattern == "words:d" -> TimeWords.number(t.dayOfMonth)
+        // Morning until noon, afternoon until 5, evening until 9, then night.
+        pattern == "daypart" -> when (t.hour) {
+            in 5..11 -> "Morning"
+            in 12..16 -> "Afternoon"
+            in 17..20 -> "Evening"
+            else -> "Night"
+        }
+        // "rest:EEEE" → "onday": everything after the first letter.
+        pattern.startsWith("rest:") -> dateTime(t, pattern.removePrefix("rest:")).drop(1)
+        // "2k:yy" → "2K26".
+        pattern.startsWith("2k:") -> "2K" + dateTime(t, pattern.removePrefix("2k:"))
+        // One letter per line, for text that runs down the side.
+        pattern.startsWith("stack:") -> dateTime(t, pattern.removePrefix("stack:")).toList().joinToString("\n")
         pattern.startsWith("digit:") -> {
             val base = pattern.removePrefix("digit:").substringBeforeLast(':')
             val index = pattern.substringAfterLast(':').toIntOrNull() ?: 0
@@ -301,4 +323,28 @@ fun DataSnapshot.withSwitches(project: WidgetProject): DataSnapshot {
     if (project.state.isEmpty()) return this
     val switches = project.state.map { (k, on) -> DataRef.WidgetState(k) as DataRef to DataValue(if (on) "On" else "Off", bool = on) }.toMap()
     return PreviewSnapshot(this, switches)
+}
+
+/** The time spelled out, the way people say it: "twelve forty seven", "two o'clock", "six oh five". */
+object TimeWords {
+    private val ones = listOf("", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+        "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen")
+    private val tens = listOf("", "", "twenty", "thirty", "forty", "fifty")
+
+    /** 12-hour: 0 and 12 are "twelve". */
+    fun hour(h24: Int): String = ones[((h24 + 11) % 12) + 1]
+
+    fun number(n: Int): String = when {
+        n < 20 -> ones[n]
+        n % 10 == 0 -> tens[n / 10]
+        else -> "${tens[n / 10]} ${ones[n % 10]}"
+    }
+
+    fun minute(m: Int): String = when {
+        m == 0 -> "o'clock"
+        m < 10 -> "oh ${ones[m]}"
+        else -> number(m)
+    }
+
+    fun time(h24: Int, m: Int): String = "${hour(h24)} ${minute(m)}"
 }
