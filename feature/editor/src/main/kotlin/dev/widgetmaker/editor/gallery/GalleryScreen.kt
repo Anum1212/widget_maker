@@ -74,6 +74,9 @@ import dev.widgetmaker.model.withSwitches
 import kotlinx.coroutines.launch
 import kotlin.math.min
 
+/** The New widget button: a vivid indigo that stands out from the rest of the page. */
+private val NewWidgetBlue = Color(0xFF5B5BF6)
+
 private val Backdrop = Brush.linearGradient(listOf(Color(0xFF2B1E5C), Color(0xFF0F4C5C), Color(0xFF1B1B2F)))
 
 /** The home of the app: every saved design, plus "New widget" and import. */
@@ -112,7 +115,7 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
         androidx.compose.runtime.derivedStateOf { grids[pager.currentPage].let { it.firstVisibleItemIndex > 0 || it.firstVisibleItemScrollOffset > 48 } }
     }
     val newColors = androidx.compose.material3.ButtonDefaults.buttonColors(
-        containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary,
+        containerColor = NewWidgetBlue, contentColor = Color.White,
     )
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -204,7 +207,7 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
         ) {
             androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = { templatesOpen = true },
-                containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary,
+                containerColor = NewWidgetBlue, contentColor = Color.White,
                 icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New widget") },
             )
         }
