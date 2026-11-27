@@ -155,6 +155,32 @@ sealed interface Layer {
         override val tapAction: TapAction? = null,
     ) : Layer
 
+    /**
+     * A word clock: a grid of letters where the words for the time light up ("IT IS TEN TO FOUR").
+     * [glow] adds a soft halo in the lit color, for neon looks.
+     */
+    @Serializable @SerialName("wordclock")
+    data class WordClock(
+        override val id: String,
+        override val name: String = "Word clock",
+        override val frame: Frame,
+        val font: FontRef = FontRef.BuiltIn(),
+        val weight: Int = 600,
+        val litFill: Fill = Fill.Solid(Argb.White),
+        val dimFill: Fill = Fill.Solid(Argb.hex(0x26FFFFFF)),
+        val glow: Boolean = false,
+        /** Letter size as a share of the cell height. */
+        val textScale: Float = 0.62f,
+        override val blur: Float = 0f,
+        override val frost: Float = 0f,
+        override val visible: Boolean = true,
+        override val locked: Boolean = false,
+        override val opacity: Float = 1f,
+        override val blendMode: BlendMode = BlendMode.Normal,
+        override val rules: List<VisualRule> = emptyList(),
+        override val tapAction: TapAction? = null,
+    ) : Layer
+
     /** A built-in vector icon from [IconSet], fitted into the frame and painted with [fill]. */
     @Serializable @SerialName("icon")
     data class Icon(
@@ -184,6 +210,8 @@ sealed interface Layer {
         val mask: ShapeSpec? = null,
         /** Turns the whole group like a clock hand. Put the hand in a group the size of the dial, pointing up. */
         val spin: ClockHand? = null,
+        /** Time zone for [spin] (world clocks); null is the phone's. */
+        val spinZone: String? = null,
         /** Brightness, contrast and saturation for everything in the group. */
         val adjust: ColorAdjust? = null,
         /** A flip card: when what it shows changes, the top half folds down like a flip clock. */
@@ -241,6 +269,7 @@ fun Layer.withBase(
     is Layer.Group -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
     is Layer.Icon -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
     is Layer.MonthGrid -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
+    is Layer.WordClock -> copy(frame = frame, name = name, visible = visible, locked = locked, opacity = opacity, blendMode = blendMode, blur = blur, frost = frost)
 }
 
 /** Plain text of a text layer with chips resolved. */
@@ -293,6 +322,9 @@ sealed interface ProgressStyle {
         val startAngle: Float = -90f,
         val sweep: Float = 360f,
         val roundCaps: Boolean = true,
+        /** A dot riding the end of the arc (a sun on a daylight arc), this big across. 0 = none. */
+        val knob: Float = 0f,
+        val knobFill: Fill? = null,
     ) : ProgressStyle
 }
 
@@ -304,6 +336,7 @@ fun Layer.withRules(rules: List<VisualRule>): Layer = when (this) {
     is Layer.Group -> copy(rules = rules)
     is Layer.Icon -> copy(rules = rules)
     is Layer.MonthGrid -> copy(rules = rules)
+    is Layer.WordClock -> copy(rules = rules)
 }
 
 fun Layer.withTapAction(action: TapAction?): Layer = when (this) {
@@ -314,6 +347,7 @@ fun Layer.withTapAction(action: TapAction?): Layer = when (this) {
     is Layer.Group -> copy(tapAction = action)
     is Layer.Icon -> copy(tapAction = action)
     is Layer.MonthGrid -> copy(tapAction = action)
+    is Layer.WordClock -> copy(tapAction = action)
 }
 
 /** Which clock hand a spinning group is. 0° points up (12 o'clock). */
@@ -322,8 +356,8 @@ enum class ClockHand(val label: String) {
     Hour("Hour hand"), Minute("Minute hand"), Second("Second hand");
 
     /** The hand's angle right now, from the live time. */
-    fun angle(data: DataSnapshot): Float {
-        val hours = data.resolve(DataRef.Time("HH:mm")).number ?: 0.0 // 13.5 = 1:30 PM
+    fun angle(data: DataSnapshot, zone: String? = null): Float {
+        val hours = data.resolve(DataRef.Time("HH:mm", zone)).number ?: 0.0 // 13.5 = 1:30 PM
         val minutes = (hours - kotlin.math.floor(hours)) * 60.0
         val seconds = data.resolve(DataRef.Time("s")).text.toDoubleOrNull() ?: 0.0
         return when (this) {
@@ -351,4 +385,48 @@ object MonthCalendar {
     /** Weekday initials in column order. */
     fun header(weekStart: WeekStart): List<String> =
         if (weekStart == WeekStart.Sunday) listOf("S", "M", "T", "W", "T", "F", "S") else listOf("M", "T", "W", "T", "F", "S", "S")
+}
+
+/** The classic 11 × 10 English word clock: which letters light up for a time (to five minutes). */
+object WordClockGrid {
+    val rows = listOf(
+        "ITLISASAMPM", "ACQUARTERDC", "TWENTYFIVEX", "HALFSTENFTO", "PASTERUNINE",
+        "ONESIXTHREE", "FOURFIVETWO", "EIGHTELEVEN", "SEVENTWELVE", "TENSEOCLOCK",
+    )
+
+    /** (row, first column, length) of each word. */
+    private val itIs = listOf(Triple(0, 0, 2), Triple(0, 3, 2))
+    private val minuteWords = mapOf(
+        "a" to Triple(1, 0, 1), "quarter" to Triple(1, 2, 7), "twenty" to Triple(2, 0, 6), "five" to Triple(2, 6, 4),
+        "half" to Triple(3, 0, 4), "ten" to Triple(3, 5, 3), "to" to Triple(3, 9, 2), "past" to Triple(4, 0, 4),
+        "oclock" to Triple(9, 5, 6),
+    )
+    private val hours = listOf(
+        Triple(8, 5, 6), Triple(5, 0, 3), Triple(6, 8, 3), Triple(5, 6, 5), Triple(6, 0, 4), Triple(6, 4, 4),
+        Triple(5, 3, 3), Triple(8, 0, 5), Triple(7, 0, 5), Triple(4, 7, 4), Triple(9, 0, 3), Triple(7, 5, 6),
+    ) // index 0 = twelve, 1 = one … 11 = eleven
+
+    /** The lit cells as row * 11 + column. */
+    fun lit(hour24: Int, minute: Int): Set<Int> = words(hour24, minute).flatMap { (r, c, n) -> (c until c + n).map { r * 11 + it } }.toSet()
+
+    /** The lit words in reading order, as (row, first column, length). */
+    fun words(hour24: Int, minute: Int): List<Triple<Int, Int, Int>> {
+        val m = (minute / 5) * 5
+        val words = mutableListOf<Triple<Int, Int, Int>>()
+        words += itIs
+        val names = when (m) {
+            0 -> emptyList()
+            5 -> listOf("five", "past"); 10 -> listOf("ten", "past"); 15 -> listOf("a", "quarter", "past")
+            20 -> listOf("twenty", "past"); 25 -> listOf("twenty", "five", "past"); 30 -> listOf("half", "past")
+            35 -> listOf("twenty", "five", "to"); 40 -> listOf("twenty", "to"); 45 -> listOf("a", "quarter", "to")
+            50 -> listOf("ten", "to"); else -> listOf("five", "to")
+        }
+        words += names.map { minuteWords.getValue(it) }
+        words += hours[((if (m >= 35) hour24 + 1 else hour24) % 12)]
+        if (m == 0) words += minuteWords.getValue("oclock")
+        return words
+    }
+
+    /** The lit words as plain text, for checking ("IT IS TEN TO FOUR"). */
+    fun phrase(hour24: Int, minute: Int): String = words(hour24, minute).joinToString(" ") { (r, c, n) -> rows[r].substring(c, c + n) }
 }

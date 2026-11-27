@@ -95,7 +95,7 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         val l = RuleEngine.apply(layer, data)
         if (!l.visible || l.opacity <= 0f) return
         // Clock-hand groups turn with the live time, on top of their own rotation.
-        val f = (l as? Layer.Group)?.spin?.let { hand -> l.frame.copy(rotation = l.frame.rotation + hand.angle(data)) } ?: l.frame
+        val f = (l as? Layer.Group)?.spin?.let { hand -> l.frame.copy(rotation = l.frame.rotation + hand.angle(data, l.spinZone)) } ?: l.frame
         val save = canvas.save()
         canvas.translate(f.centerX, f.centerY)
         if (f.rotation != 0f) canvas.rotate(f.rotation)
@@ -147,6 +147,7 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         is Layer.Progress -> drawProgress(canvas, l, data)
         is Layer.Icon -> drawIcon(canvas, l)
         is Layer.MonthGrid -> drawMonthGrid(canvas, l, data)
+        is Layer.WordClock -> drawWordClock(canvas, l, data)
         is Layer.Group -> drawGroup(canvas, l, data)
     }
 
@@ -404,6 +405,15 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
                     canvas.drawArc(oval, s.startAngle, s.sweep * frac, false, strokePaint)
                 }
                 strokePaint.strokeCap = Paint.Cap.BUTT
+                if (s.knob > 0f) {
+                    // The knob sits on the arc's center line, where the progress ends.
+                    val a = Math.toRadians((s.startAngle + s.sweep * frac).toDouble())
+                    val cx = w / 2f + (oval.width() / 2f) * kotlin.math.cos(a).toFloat()
+                    val cy = h / 2f + (oval.height() / 2f) * kotlin.math.sin(a).toFloat()
+                    fillPaint.style = Paint.Style.FILL
+                    cache.fill(fillPaint, s.knobFill ?: layer.fill, w, h)
+                    canvas.drawCircle(cx, cy, s.knob / 2f, fillPaint)
+                }
             }
         }
     }
@@ -414,6 +424,33 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
      * Month calendar: a header row of weekday initials, then the month's days in a 7-column grid,
      * with today drawn inside a circle. The month comes from the live date, so previews work too.
      */
+    /** Every letter of the grid; the words for the time in the lit color (with a halo if it glows). */
+    private fun drawWordClock(canvas: Canvas, layer: Layer.WordClock, data: DataSnapshot) {
+        val hm = data.resolve(dev.widgetmaker.model.DataRef.Time("HH:mm")).text.split(':')
+        val lit = dev.widgetmaker.model.WordClockGrid.lit(hm.getOrNull(0)?.toIntOrNull() ?: 0, hm.getOrNull(1)?.toIntOrNull() ?: 0)
+        val rows = dev.widgetmaker.model.WordClockGrid.rows
+        val w = layer.frame.width
+        val h = layer.frame.height
+        val cw = w / 11f
+        val ch = h / rows.size
+        gridText.typeface = assets.typeface(layer.font, layer.weight, false)
+        gridText.textSize = min(cw, ch) * layer.textScale.coerceIn(0.2f, 1f)
+        val fm = gridText.fontMetrics
+        val baseline = ch / 2f - (fm.ascent + fm.descent) / 2f
+        val glowColor = dev.widgetmaker.model.TextLooks.mainColor(layer.litFill).value
+        for (pass in 0..1) {
+            val litPass = pass == 1
+            cache.fill(gridText, if (litPass) layer.litFill else layer.dimFill, w, h)
+            if (litPass && layer.glow) gridText.setShadowLayer(ch * 0.35f, 0f, 0f, glowColor) else gridText.clearShadowLayer()
+            rows.forEachIndexed { r, row ->
+                row.forEachIndexed { c, letter ->
+                    if ((r * 11 + c in lit) == litPass) canvas.drawText(letter.toString(), cw * (c + 0.5f), ch * r + baseline, gridText)
+                }
+            }
+        }
+        gridText.clearShadowLayer()
+    }
+
     private fun drawMonthGrid(canvas: Canvas, layer: Layer.MonthGrid, data: DataSnapshot) {
         val today = runCatching { java.time.LocalDate.parse(data.resolve(dev.widgetmaker.model.DataRef.Date("yyyy-MM-dd")).text) }
             .getOrElse { java.time.LocalDate.now() }

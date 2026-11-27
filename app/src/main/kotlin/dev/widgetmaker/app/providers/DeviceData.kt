@@ -46,10 +46,13 @@ data class DeviceSnapshot(
     val steps: Int? = null,
     val device: Map<dev.widgetmaker.model.DeviceField, DataValue> = emptyMap(),
     val state: Map<String, Boolean> = emptyMap(),
+    val place: dev.widgetmaker.model.Place = dev.widgetmaker.model.Places.forZone(),
+    val alarm: LocalDateTime? = null,
+    val screenMinutes: Long? = null,
 ) : DataSnapshot {
     override fun resolve(ref: DataRef): DataValue = when (ref) {
         is DataRef.Time -> DataFormat.time(time, ref)
-        is DataRef.Date -> DataValue(DataFormat.dateTime(time, ref.pattern))
+        is DataRef.Date -> DataFormat.date(time, ref)
         is DataRef.Battery -> when (ref.field) {
             BatteryField.Percent -> DataValue("${battery.percent}%", number = battery.percent.toDouble())
             BatteryField.Charging -> DataValue(if (battery.charging) "Charging" else "On battery", bool = battery.charging)
@@ -98,6 +101,9 @@ data class DeviceSnapshot(
         is DataRef.WidgetState -> (state[ref.key] ?: false).let { DataValue(if (it) "On" else "Off", bool = it) }
         DataRef.Steps -> steps?.let { DataValue("%,d".format(it), number = it.toDouble()) } ?: DataValue("—")
         is DataRef.Device -> device[ref.field] ?: DataValue("—")
+        is DataRef.Alarm -> dev.widgetmaker.model.AlarmFormat.value(time, alarm, ref.field)
+        is DataRef.Sun -> dev.widgetmaker.model.SunCalc.value(time, place, ref.field)
+        DataRef.ScreenTime -> screenMinutes?.let { DataValue(dev.widgetmaker.model.AlarmFormat.hoursMinutes(it), number = it.toDouble()) } ?: DataValue("—")
     }
 }
 
@@ -111,6 +117,7 @@ class DeviceData private constructor(private val context: Context) : DataSources
     val calendar = CalendarProvider(context)
     val steps = StepsProvider(context)
     val deviceState = DeviceStateProvider(context)
+    val extras = PhoneExtras(context)
 
     private val refreshTick = MutableStateFlow(0)
     private val _status = MutableStateFlow(computeStatus())
@@ -124,6 +131,17 @@ class DeviceData private constructor(private val context: Context) : DataSources
     override fun setManualWeather(tempC: Double, highC: Double?, lowC: Double?, condition: String, city: String) {
         weather.save(WeatherInfo(tempC, highC, lowC, condition, System.currentTimeMillis(), "manual", city.trim()))
         _status.value = computeStatus()
+        dev.widgetmaker.app.widget.StudioWidgetProvider.refreshAll(context)
+    }
+
+    override fun usageAccessIntent(): Intent = extras.usageAccessIntent()
+
+    override fun place(): dev.widgetmaker.model.Place = extras.place()
+    override val placeIsAuto: Boolean get() = extras.placeIsAuto
+
+    override fun setPlace(place: dev.widgetmaker.model.Place?) {
+        extras.setPlace(place)
+        refresh()
         dev.widgetmaker.app.widget.StudioWidgetProvider.refreshAll(context)
     }
 
@@ -146,6 +164,8 @@ class DeviceData private constructor(private val context: Context) : DataSources
             DataSource.Media to if (media.hasAccess()) SourceStatus(true, "Connected") else SourceStatus(false, "Needs notification access to see what's playing"),
             DataSource.Weather to SourceStatus(w != null, weatherDetail),
             DataSource.Calendar to if (calendar.hasAccess()) SourceStatus(true, "Connected") else SourceStatus(false, "Needs calendar permission"),
+            DataSource.ScreenTime to if (extras.hasUsageAccess()) SourceStatus(true, "Counting today's screen time") else SourceStatus(false, "Needs usage access, switched on in Settings"),
+            DataSource.Sun to SourceStatus(true, extras.place().name + if (extras.placeIsAuto) " (from your time zone)" else ""),
             DataSource.Steps to when {
                 !steps.available -> SourceStatus(false, "This phone has no step counter")
                 steps.hasAccess() -> SourceStatus(true, "Counting on this phone")
@@ -175,7 +195,10 @@ class DeviceData private constructor(private val context: Context) : DataSources
     /** A single reading, used by the widget host. */
     fun snapshot(state: Map<String, Boolean> = emptyMap()): DeviceSnapshot {
         val now = LocalDateTime.now()
-        return DeviceSnapshot(now, readBattery(), media.current(), weather.current(), calendar.next(now), steps = steps.cached(), state = state, device = deviceState.read())
+        return DeviceSnapshot(
+            now, readBattery(), media.current(), weather.current(), calendar.next(now), steps = steps.cached(), state = state, device = deviceState.read(),
+            place = extras.place(), alarm = extras.nextAlarm(), screenMinutes = extras.screenMinutes(),
+        )
     }
 
     /** Live stream for the editor. It restarts on [refresh], so a newly granted permission takes effect. */
@@ -200,7 +223,9 @@ class DeviceData private constructor(private val context: Context) : DataSources
         val minutes = clock.map { it.truncatedTo(ChronoUnit.MINUTES) }.distinctUntilChanged()
         val event = combine(calendar.changes(), minutes) { _, m -> calendar.next(m) }.distinctUntilChanged().flowOn(Dispatchers.IO)
         val base = combine(clock, battery, media.flow(), weather.flow(), event) { t, b, m, w, e -> DeviceSnapshot(t, b, m, w, e, device = deviceState.read()) }
-        combine(base, steps.flow()) { s, n -> s.copy(steps = n) as DataSnapshot }
+        // Alarm, place and screen time change slowly: read them once a minute, off the main thread.
+        val slow = minutes.map { Triple(extras.place(), extras.nextAlarm(), extras.screenMinutes()) }.distinctUntilChanged().flowOn(Dispatchers.IO)
+        combine(base, steps.flow(), slow) { s, n, x -> s.copy(steps = n, place = x.first, alarm = x.second, screenMinutes = x.third) as DataSnapshot }
     }
 
     companion object {

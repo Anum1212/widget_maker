@@ -58,7 +58,7 @@ Added in Milestone 4:
 
 Added in Milestone 5:
 
-- The app opens on **your widgets**. Tap **New widget** to start from one of 23 templates, or
+- The app opens on **your widgets**. Tap **New widget** to start from one of 39 templates, or
   use **⋮** on a card to rename, duplicate, export as `.zip` or delete.
 - The **import** button (top right) opens a `.zip` bundle as a new design, with its fonts and images.
 - Each home-screen widget can show a **different design**: pick it when placing the widget, or
@@ -84,6 +84,11 @@ Element library:
   fog), plus temperature, conditions, city and high/low. **Calendar** elements: a month
   calendar with today circled, the year, a "21 Thu May" date stack, and an event pill that
   opens your calendar.
+- **Fonts and text looks:** 66 popular fonts are built in (Inter, Poppins, Bebas Neue, Playfair,
+  Fredoka, Tilt Neon, Pacifico, Doto and more), grouped by style in the Font tab. On the Effects
+  tab, one tap gives text a Neon, Glow, Outline, Pop, Long shadow, Clay or Emboss look.
+- **Style packs:** Clay, Neon, Bold Pop and Dot Matrix templates, plus a word clock, world
+  clocks, sunrise/sunset with a daylight arc, your next alarm and screen time as elements.
 - **Liquid glass:** every element has a **Glass** tab with Opacity, Blur and Frost. Frost blurs
   your wallpaper and the layers behind the element, like frosted glass. Allow "Use my
   wallpaper" (or pick a photo of it), then tap the widget once on your home screen so the glass

@@ -39,7 +39,10 @@ import dev.widgetmaker.model.TextCase
 import dev.widgetmaker.model.TextStyleSpec
 import dev.widgetmaker.model.WidgetProject
 import dev.widgetmaker.model.geometry.Frame
+import dev.widgetmaker.render.BundledFonts
 import dev.widgetmaker.render.DefaultRenderAssets
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 
 enum class TextTab(val label: String) { Text("Text"), Font("Font"), Color("Color"), Size("Size"), Effects("Effects") }
@@ -62,10 +65,24 @@ fun TextPanel(layer: Layer.Text, tab: TextTab, project: WidgetProject, vm: Edito
         TextTab.Font -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val importFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importFont) }
             Text("Font", style = MaterialTheme.typography.labelLarge)
-            // Live font browser: each tile renders your actual widget text in that font, imported fonts first.
-            val choices: List<Pair<String, FontRef>> =
-                project.assets.filter { it.kind == AssetKind.Font }.map { it.displayName to FontRef.Asset(it.id) } +
-                    DefaultRenderAssets.BUILT_IN_FAMILIES.map { (FamilyNames[it] ?: it) to FontRef.BuiltIn(it) }
+            // Live font browser: each tile renders your actual widget text in that font. Pick a group first.
+            val imported = project.assets.filter { it.kind == AssetKind.Font }.map { it.displayName to FontRef.Asset(it.id) }
+            val groups = listOf("Yours", "Basic") + BundledFonts.categories
+            val currentGroup = when (val f = st.font) {
+                is FontRef.Asset -> "Yours"
+                is FontRef.BuiltIn -> BundledFonts[f.family]?.category ?: "Basic"
+            }
+            var group by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(currentGroup) }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(groups) { g ->
+                    androidx.compose.material3.FilterChip(selected = g == group, onClick = { group = g }, label = { Text(g) })
+                }
+            }
+            val choices: List<Pair<String, FontRef>> = when (group) {
+                "Yours" -> imported
+                "Basic" -> DefaultRenderAssets.BUILT_IN_FAMILIES.map { (FamilyNames[it] ?: it) to FontRef.BuiltIn(it) }
+                else -> BundledFonts.all.filter { it.category == group }.map { it.name to FontRef.BuiltIn(it.key) }
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     ThumbnailTile("Import", false, { importFont.launch(arrayOf("font/ttf", "font/otf", "font/sfnt", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream")) }, size = 76.dp) {
@@ -77,8 +94,10 @@ fun TextPanel(layer: Layer.Text, tab: TextTab, project: WidgetProject, vm: Edito
                         Box(Modifier.fillMaxSize().background(ThumbBackdrop)) {
                             LayerThumbnail(
                                 layer.copy(
-                                    id = "f-$name", frame = Frame(0f, 0f, 160f, 64f), rules = emptyList(),
-                                    style = st.copy(font = ref, size = 30f, autoFit = true, maxLines = 1, curve = 0f, fill = dev.widgetmaker.model.Fill.Solid(Argb.hex(0xFFF1F1F5)), shadows = emptyList(), stroke = null),
+                                    // A square, centered sample big enough to compare fonts: "Ag" for short text.
+                                    id = "f-$name", frame = Frame(0f, 0f, 64f, 64f), rules = emptyList(),
+                                    content = if (layer.content.sumOf { (it as? dev.widgetmaker.model.TextSegment.Plain)?.text?.length ?: 4 } < 3) listOf(dev.widgetmaker.model.TextSegment.Plain("Ag")) else layer.content,
+                                    style = st.copy(font = ref, size = 40f, autoFit = true, maxLines = 1, curve = 0f, align = dev.widgetmaker.model.Alignment9.Center, letterSpacing = 0f, fill = dev.widgetmaker.model.Fill.Solid(Argb.hex(0xFFF1F1F5)), shadows = emptyList(), stroke = null),
                                 ),
                                 Modifier.fillMaxSize(), padding = 0.08f,
                             )
@@ -116,6 +135,21 @@ fun TextPanel(layer: Layer.Text, tab: TextTab, project: WidgetProject, vm: Edito
             }
         }
         TextTab.Effects -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Look", style = MaterialTheme.typography.labelLarge)
+            // One-tap looks, each previewed on your own text. They set the outline and shadows below.
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(dev.widgetmaker.model.TextLook.entries) { look ->
+                    val styled = dev.widgetmaker.model.TextLooks.apply(st, look)
+                    ThumbnailTile(look.label, false, { style(null) { s -> dev.widgetmaker.model.TextLooks.apply(s, look) } }, size = 76.dp) {
+                        Box(Modifier.fillMaxSize().background(ThumbBackdrop)) {
+                            LayerThumbnail(
+                                layer.copy(id = "look-${look.name}", frame = Frame(0f, 0f, 80f, 64f), rules = emptyList(), style = styled.copy(size = 36f, autoFit = true, maxLines = 1, curve = 0f, align = dev.widgetmaker.model.Alignment9.Center, letterSpacing = 0f)),
+                                Modifier.fillMaxSize(), padding = 0.12f,
+                            )
+                        }
+                    }
+                }
+            }
             LabeledSlider("Curve", st.curve, -360f..360f, { c -> style("curve") { it.copy(curve = if (kotlin.math.abs(c) < 6f) 0f else c) } }, {
                 when { it == 0f -> "Straight"; kotlin.math.abs(it) >= 359f -> "Circle"; else -> "${it.roundToInt()}°" }
             }) {

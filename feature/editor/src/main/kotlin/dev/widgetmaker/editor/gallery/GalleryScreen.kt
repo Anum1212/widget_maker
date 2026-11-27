@@ -241,6 +241,19 @@ private fun TemplateSheet(onDismiss: () -> Unit, onPick: (Template) -> Unit) {
     val previews = remember { Templates.gallery.associateWith { it.build() } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("Start from…", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
+        // Style packs: pick one to see just its designs.
+        val packs = listOf("All") + Templates.gallery.map { it.pack }.distinct()
+        var pack by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("All") }
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            modifier = Modifier.padding(top = 8.dp),
+        ) {
+            items(packs.size) { i ->
+                androidx.compose.material3.FilterChip(selected = packs[i] == pack, onClick = { pack = packs[i] }, label = { Text(packs[i]) })
+            }
+        }
+        val shown = if (pack == "All") Templates.gallery else Templates.gallery.filter { it.pack == pack }
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             contentPadding = PaddingValues(16.dp),
@@ -248,7 +261,7 @@ private fun TemplateSheet(onDismiss: () -> Unit, onPick: (Template) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.navigationBarsPadding(),
         ) {
-            items(Templates.gallery, key = { it.key }) { t ->
+            items(shown, key = { it.key }) { t ->
                 Surface(onClick = { onPick(t) }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Column {
                         Box(Modifier.fillMaxWidth().aspectRatio(1.6f).background(Backdrop)) {

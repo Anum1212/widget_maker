@@ -100,6 +100,10 @@ fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> 
                     } else {
                         StyleGrid(DateStyles.map { DataRef.Date(it) to null }, r, data) { set(it) }
                     }
+                    // World clocks: the same chip in another city's time.
+                    ZonePicker(if (r is DataRef.Time) r.zone else (r as DataRef.Date).zone) { z ->
+                        set(if (r is DataRef.Time) r.copy(zone = z) else (r as DataRef.Date).copy(zone = z))
+                    }
                 }
                 is DataRef.Battery -> Segmented(listOf(BatteryField.Percent to "Percent", BatteryField.Charging to "Charging"), r.field) { set(r.copy(field = it)) }
                 is DataRef.Weather -> {
@@ -120,6 +124,15 @@ fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> 
                 is DataRef.WidgetState -> Text("Changes when this widget's toggle tap action fires.", style = MaterialTheme.typography.bodyMedium)
                 DataRef.Steps -> StepsSource()
                 is DataRef.Device -> StyleGrid(dev.widgetmaker.model.DeviceField.entries.map { DataRef.Device(it) to it.label }, r, data) { set(it) }
+                is DataRef.Alarm -> {
+                    StyleGrid(dev.widgetmaker.model.AlarmField.entries.map { DataRef.Alarm(it) to it.label }, r, data) { set(it) }
+                    Text("The next alarm set in your clock app. No permission needed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                is DataRef.Sun -> {
+                    StyleGrid(dev.widgetmaker.model.SunField.entries.map { DataRef.Sun(it) to it.label }, r, data) { set(it) }
+                    SunSource()
+                }
+                DataRef.ScreenTime -> ScreenTimeSource()
             }
         }
     }
@@ -223,5 +236,51 @@ fun StepsSource() {
     val canAsk = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
     SourceCard("Steps", status.detail, status.connected, if (status.connected || !canAsk) null else {
         { FilledTonalButton(onClick = { ask.launch(Manifest.permission.ACTIVITY_RECOGNITION) }) { Text("Allow step counting") } }
+    })
+}
+
+/** Picks a city's time for world clocks; "Here" is the phone's own time. */
+@Composable
+private fun ZonePicker(zone: String?, onPick: (String?) -> Unit) {
+    Text("Time zone", style = MaterialTheme.typography.labelLarge)
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        item { androidx.compose.material3.FilterChip(selected = zone == null, onClick = { onPick(null) }, label = { Text("Here") }) }
+        items(dev.widgetmaker.model.Places.cities.distinctBy { it.zone }.size) { i ->
+            val city = dev.widgetmaker.model.Places.cities.distinctBy { it.zone }[i]
+            androidx.compose.material3.FilterChip(selected = zone == city.zone, onClick = { onPick(city.zone) }, label = { Text(city.name) })
+        }
+    }
+}
+
+/** Where sunrise and sunset are for: the time zone's city, or one the user picks. */
+@Composable
+fun SunSource() {
+    val sources = LocalDataSources.current ?: return
+    val status = sources.status.collectAsState().value[DataSource.Sun]
+    SourceCard("Sunrise and sunset", status?.detail ?: sources.place().name, true, null)
+    Text("Place", style = MaterialTheme.typography.labelLarge)
+    val current = sources.place()
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            androidx.compose.material3.FilterChip(selected = sources.placeIsAuto, onClick = { sources.setPlace(null) }, label = { Text("Automatic") })
+        }
+        items(dev.widgetmaker.model.Places.cities.size) { i ->
+            val city = dev.widgetmaker.model.Places.cities[i]
+            androidx.compose.material3.FilterChip(
+                selected = !sources.placeIsAuto && current.name == city.name,
+                onClick = { sources.setPlace(city) }, label = { Text(city.name) },
+            )
+        }
+    }
+}
+
+/** Screen time needs "Usage access", a switch in Settings. */
+@Composable
+fun ScreenTimeSource() {
+    val sources = LocalDataSources.current ?: return
+    val status = sources.status.collectAsState().value[DataSource.ScreenTime] ?: return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    SourceCard("Screen time", status.detail, status.connected, if (status.connected) null else {
+        { FilledTonalButton(onClick = { runCatching { ctx.startActivity(sources.usageAccessIntent()) } }) { Text("Open Usage access") } }
     })
 }

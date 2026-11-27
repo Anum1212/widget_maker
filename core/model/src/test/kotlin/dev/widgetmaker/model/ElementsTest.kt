@@ -230,3 +230,46 @@ class FrostTest {
         assertEquals(5, lit(50)); assertEquals(10, lit(100)); assertEquals(0, lit(3))
     }
 }
+
+class StylePackTest {
+    @Test fun wordClockSaysTheTime() {
+        assertEquals("IT IS TEN TO FOUR", WordClockGrid.phrase(15, 50))
+        assertEquals("IT IS A QUARTER PAST NINE", WordClockGrid.phrase(9, 17))
+        assertEquals("IT IS TWELVE OCLOCK", WordClockGrid.phrase(0, 2))
+        assertEquals("IT IS TWENTY FIVE TO TWELVE", WordClockGrid.phrase(11, 35))
+        assertEquals("IT IS HALF PAST SIX", WordClockGrid.phrase(18, 30))
+    }
+
+    @Test fun sunriseAndSunsetAreRealistic() {
+        // Karachi, 25 November: about 6:57 AM and 5:43 PM.
+        val karachi = Places.cities.first { it.name == "Karachi" }
+        val (rise, set) = SunCalc.times(java.time.LocalDate.of(2026, 11, 25), karachi, java.time.ZoneId.of("Asia/Karachi"))
+        assertTrue("$rise", rise!!.hour == 6 && rise.minute in 45..59)
+        assertTrue("$set", set!!.hour == 17 && set.minute in 30..50)
+        val noon = LocalDateTime.of(2026, 11, 25, 12, 20)
+        val p = SunCalc.value(noon, karachi, SunField.DayProgress, java.time.ZoneId.of("Asia/Karachi")).number!!
+        assertTrue("$p", p in 40.0..60.0)
+    }
+
+    @Test fun worldTimeAndAlarm() {
+        val utcNoon = java.time.ZonedDateTime.of(2026, 11, 25, 12, 0, 0, 0, java.time.ZoneOffset.UTC).withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime()
+        assertEquals("21:00", DataFormat.time(utcNoon, DataRef.Time("HH:mm", "Asia/Tokyo")).text)
+        val now = LocalDateTime.of(2026, 11, 25, 22, 0)
+        assertEquals("Tomorrow", AlarmFormat.value(now, now.plusHours(9), AlarmField.Day).text)
+        assertEquals("No alarm", AlarmFormat.value(now, null, AlarmField.Time).text)
+        assertEquals("1h 52m", AlarmFormat.hoursMinutes(112))
+    }
+
+    @Test fun textLooksAndPacks() {
+        val neon = TextLooks.apply(TextStyleSpec(fill = Fill.Solid(Argb.hex(0xFFFF3DF0))), TextLook.Neon)
+        assertEquals(3, neon.shadows.size)
+        assertNotNull(neon.stroke)
+        assertTrue(TextLooks.apply(neon, TextLook.Plain).shadows.isEmpty())
+        for (t in StylePacks.templates) {
+            val p = t.build()
+            assertEquals(t.key, p, WidgetJson.decode(WidgetJson.encode(p)))
+        }
+        assertEquals(RefreshNeed.Minute, DataUsage.need(StylePacks.clayWordClock()))
+        assertEquals(RefreshNeed.Minute, DataUsage.need(StylePacks.clayDaylight()))
+    }
+}

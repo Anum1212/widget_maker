@@ -115,6 +115,7 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
         is Layer.Progress -> ProgressTab.entries.map { it.label }
         is Layer.Icon -> IconTab.entries.map { it.label }
         is Layer.MonthGrid -> MonthTab.entries.map { it.label }
+        is Layer.WordClock -> WordTab.entries.map { it.label }
     } + "Glass" // every layer: opacity, blur and frost
     val kind = layer::class.simpleName ?: "Layer"
     val tabIndex = (state.panelTabs[kind] ?: 0).coerceIn(0, tabs.lastIndex)
@@ -162,6 +163,7 @@ private fun LayerPanel(layer: Layer, state: EditorState, vm: EditorViewModel, ma
             is Layer.Progress -> ProgressPanel(layer, ProgressTab.entries[tabIndex], state, vm)
             is Layer.Icon -> IconPanel(layer, IconTab.entries[tabIndex], state, vm)
             is Layer.MonthGrid -> MonthPanel(layer, MonthTab.entries[tabIndex], state, vm)
+            is Layer.WordClock -> WordClockPanel(layer, WordTab.entries[tabIndex], state, vm)
         }
     }
 }

@@ -20,6 +20,8 @@ open class DefaultRenderAssets : RenderAssets {
 
     override fun typeface(font: FontRef, weight: Int, italic: Boolean): Typeface =
         cache.getOrPut(Triple(font, weight, italic)) {
+            // Bundled Google fonts first (exact weights for variable fonts), then the platform families.
+            if (font is FontRef.BuiltIn) BundledFonts.typeface(font.family, weight, italic)?.let { return@getOrPut it }
             val base = when (font) {
                 is FontRef.BuiltIn -> builtInFamily(font.family)
                 is FontRef.Asset -> loadAsset(font.assetId) ?: Typeface.SANS_SERIF

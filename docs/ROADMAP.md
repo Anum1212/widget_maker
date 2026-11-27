@@ -320,4 +320,31 @@ settings and analog faces are now built from small independent elements (`Elemen
 - **Limits:** moving the widget puts the glass out of line until it is tapped again; widgets on
   other pages of a sliding wallpaper see a different part of it; live wallpapers can't be read.
 
+**Style packs, fonts and text looks** (added next):
+
+- **66 bundled font families** (`BundledFonts`, about 16 MB in `assets/fonts`), all open-licensed
+  (SIL OFL or Apache) from Google Fonts. Groups: Sans (Inter, Poppins, Montserrat, DM Sans…),
+  Condensed (Bebas Neue, Anton, Oswald…), Rounded (Fredoka, Nunito, Quicksand…), Serif (Playfair
+  Display, Lora, Fraunces…), Display (Archivo Black, Bungee, Unbounded…), Neon (Tilt Neon,
+  Monoton, Orbitron…), Script (Pacifico, Lobster, Caveat…) and Digital (Doto, VT323, Press Start
+  2P…). Variable fonts take any weight. The font browser groups them and previews each one on
+  your own text. Fonts are `FontRef.BuiltIn(key)`, so designs stay small and portable.
+- **Text looks** (`TextLooks`), one tap on the Effects tab: Plain, Soft shadow, Neon (glowing
+  tube), Glow, Outline, Pop (hard shadow), Long shadow, Clay and Emboss. Each sets ordinary
+  outline and shadow values, which stay editable; opacity is on the Glass tab.
+- **New data:** world time (any time or date chip can show another city's time; clock hands
+  have `spinZone`), the next alarm (`DataRef.Alarm`, no permission), sunrise and sunset worked
+  out on the device (`DataRef.Sun`, `SunCalc`, place from your time zone or a city you pick, so
+  no location permission), and screen time today (`DataRef.ScreenTime`, needs Usage access).
+- **Word clock** layer (`Layer.WordClock`): an 11 × 10 letter grid that lights "IT IS TEN TO FOUR",
+  with an optional glow.
+- **Daylight arc:** progress rings can carry a knob at their end (`ProgressStyle.Ring.knob`).
+- Four new surface styles: Clay, Neon, Bold Pop and Dot Matrix.
+- **Four style packs** of templates (`StylePacks`), and the gallery has pack filters:
+  - Clay: Time, Hero, Daylight, Word Clock.
+  - Neon: Tube, Dial, Word Clock, World.
+  - Bold Pop: Time, Stack, Daylight, Hero.
+  - Dot Matrix: LED Board, Stack, Alarm, Day Ring.
+  39 templates in all.
+
 **Not available:** a second hand that ticks on the home screen (widgets redraw once a minute).

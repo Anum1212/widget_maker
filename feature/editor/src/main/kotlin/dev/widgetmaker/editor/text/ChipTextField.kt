@@ -10,7 +10,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Tune
@@ -101,6 +104,9 @@ fun DataRef.chipColor(): Color = when (this) {
     is DataRef.Device -> StudioColors.ChipState
     DataRef.Steps -> StudioColors.ChipSteps
     is DataRef.WidgetState -> StudioColors.ChipState
+    is DataRef.Alarm -> StudioColors.ChipTime
+    is DataRef.Sun -> StudioColors.ChipWeather
+    DataRef.ScreenTime -> StudioColors.ChipSteps
 }
 
 fun DataRef.icon(): ImageVector = when (this) {
@@ -113,6 +119,9 @@ fun DataRef.icon(): ImageVector = when (this) {
     is DataRef.Device -> Icons.Rounded.Tune
     DataRef.Steps -> Icons.AutoMirrored.Rounded.DirectionsWalk
     is DataRef.WidgetState -> Icons.Rounded.ToggleOn
+    is DataRef.Alarm -> Icons.Rounded.Alarm
+    is DataRef.Sun -> Icons.Rounded.WbTwilight
+    DataRef.ScreenTime -> Icons.Rounded.PhoneAndroid
 }
 
 private class ChipTransformation(private val chips: List<DataRef>, private val data: DataSnapshot) : VisualTransformation {
@@ -159,6 +168,12 @@ val InsertableData: List<DataRef> = listOf(
     DataRef.Date("MMMM"),
     DataRef.Date("yyyy"),
     DataRef.NowPlaying(MediaField.Position),
+    DataRef.Time("h:mm a", "America/New_York"),
+    DataRef.Alarm(dev.widgetmaker.model.AlarmField.Time),
+    DataRef.Sun(dev.widgetmaker.model.SunField.Sunrise),
+    DataRef.Sun(dev.widgetmaker.model.SunField.Sunset),
+    DataRef.Sun(dev.widgetmaker.model.SunField.DaylightLeft),
+    DataRef.ScreenTime,
 )
 
 /**

@@ -62,14 +62,15 @@ object Templates {
         Template("weathercard", "Weather card", "Icon that follows the sky, city, high/low and a little scene", 4, 2, ::weatherCard),
         Template("yourday", "Your day", "Date, weather, next event and the month, with a tap for each", 4, 2, ::yourDay),
         Template("flipclock", "Flip clock", "Hours and minutes on cards that flip over as time passes", 4, 2, ::flipClock),
-        Template("glassclock", "Glass clock", "Stacked time and date on neon glass", 2, 2, Glass::clock),
-        Template("glassbattery", "Glass battery", "Charge ring with a bolt while charging, on neon glass", 2, 2, Glass::battery),
-        Template("glassweather", "Glass weather", "Sky icon, temperature and high/low on neon glass", 2, 2, Glass::weather),
-        Template("glassbig", "Glass big clock", "Big time with AM/PM and the date on a wide glass card", 4, 2, Glass::bigClock),
-        Template("frostclock", "Frosted clock", "Big time and date on frosted glass that blurs your wallpaper", 4, 2, Glass::frostedClock),
-        Template("frostweather", "Frosted weather", "Sky, temperature and low/high on frosted glass", 2, 2, Glass::frostedWeather),
-        Template("frostdate", "Frosted date", "Weekday, day and month in a frosted pill", 4, 1, Glass::frostedDatePill),
-        Template("tintbattery", "Tinted battery", "Battery as ten bars on red tinted glass", 2, 2, Glass::tintedBattery),
+        Template("glassclock", "Glass clock", "Stacked time and date on neon glass", 2, 2, Glass::clock, pack = "Glass"),
+        Template("glassbattery", "Glass battery", "Charge ring with a bolt while charging, on neon glass", 2, 2, Glass::battery, pack = "Glass"),
+        Template("glassweather", "Glass weather", "Sky icon, temperature and high/low on neon glass", 2, 2, Glass::weather, pack = "Glass"),
+        Template("glassbig", "Glass big clock", "Big time with AM/PM and the date on a wide glass card", 4, 2, Glass::bigClock, pack = "Glass"),
+        Template("frostclock", "Frosted clock", "Big time and date on frosted glass that blurs your wallpaper", 4, 2, Glass::frostedClock, pack = "Glass"),
+        Template("frostweather", "Frosted weather", "Sky, temperature and low/high on frosted glass", 2, 2, Glass::frostedWeather, pack = "Glass"),
+        Template("frostdate", "Frosted date", "Weekday, day and month in a frosted pill", 4, 1, Glass::frostedDatePill, pack = "Glass"),
+        Template("tintbattery", "Tinted battery", "Battery as ten bars on red tinted glass", 2, 2, Glass::tintedBattery, pack = "Glass"),
+    ) + StylePacks.templates + listOf(
         Template("blank", "Blank", "Start from an empty canvas", 4, 2, ::blank),
     )
 
@@ -384,4 +385,6 @@ class Template(
     val gridColumns: Int,
     val gridRows: Int,
     val build: () -> WidgetProject,
+    /** The style pack it belongs to, for grouping in the gallery. */
+    val pack: String = "Starters",
 )

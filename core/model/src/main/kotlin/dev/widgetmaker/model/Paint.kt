@@ -93,7 +93,7 @@ enum class BlendMode { Normal, Multiply, Screen, Overlay, Darken, Lighten, Add }
 
 /** One-tap looks. Applying a preset writes ordinary fill/stroke/shadow values (see [SurfacePresets]). */
 @Serializable
-enum class SurfacePreset { FrostedGlass, SoftShadowCard, Neumorphic, CrispOutline, LinearGradient, MeshGradient }
+enum class SurfacePreset { FrostedGlass, SoftShadowCard, Neumorphic, CrispOutline, LinearGradient, MeshGradient, Clay, NeonTube, Pop, DotMatrix }
 
 /**
  * Color adjustments for a layer and everything it draws.

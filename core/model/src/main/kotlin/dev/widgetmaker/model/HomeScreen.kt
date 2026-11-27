@@ -86,9 +86,10 @@ object DataUsage {
                     is Layer.Text -> l.content.filterIsInstance<TextSegment.Chip>().forEach { out += it.data }
                     is Layer.Progress -> out += l.source
                     is Layer.MonthGrid -> out += DataRef.Date("yyyy-MM-dd")
+                    is Layer.WordClock -> out += DataRef.Time("HH:mm")
                     // Album art changes with the song, so redraw when the song does.
                     is Layer.Image -> if (l.live == LiveImage.AlbumArt) listOf(MediaField.Title, MediaField.Artist, MediaField.Album).forEach { out += DataRef.NowPlaying(it) }
-                    is Layer.Group -> { if (l.spin != null) out += DataRef.Time("HH:mm"); walk(l.children) }
+                    is Layer.Group -> { if (l.spin != null) out += DataRef.Time("HH:mm", l.spinZone); walk(l.children) }
                     else -> Unit
                 }
             }
@@ -106,6 +107,8 @@ object DataUsage {
         return when {
             refs.any { it is DataRef.Time && (it.pattern.contains('m') || it.pattern.contains('s')) } -> RefreshNeed.Minute
             refs.any { it is DataRef.Calendar && (it.field == CalendarField.When || it.field == CalendarField.MinutesUntil) } -> RefreshNeed.Minute
+            refs.any { (it is DataRef.Sun && it.field in setOf(SunField.DaylightLeft, SunField.DayProgress, SunField.IsDay)) || (it is DataRef.Alarm && it.field == AlarmField.When) } -> RefreshNeed.Minute
+            refs.any { it is DataRef.Sun || it is DataRef.Alarm || it == DataRef.ScreenTime } -> RefreshNeed.Hour
             refs.any { it is DataRef.Time } -> RefreshNeed.Hour
             refs.any { it is DataRef.Date || it is DataRef.Calendar } -> RefreshNeed.Day
             else -> RefreshNeed.Events

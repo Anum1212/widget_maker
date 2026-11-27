@@ -18,12 +18,12 @@ sealed interface DataRef {
      * For rules, the value's number is the hour of day as a decimal (18.5 = 6:30 PM).
      */
     @Serializable @SerialName("time")
-    data class Time(val pattern: String = "HH:mm") : DataRef {
+    data class Time(val pattern: String = "HH:mm", /** Another time zone for world clocks ("Asia/Tokyo"); null is the phone's. */ val zone: String? = null) : DataRef {
         val is12Hour: Boolean get() = pattern.contains('h') || pattern.contains('a') || pattern.contains('K')
     }
 
     @Serializable @SerialName("date")
-    data class Date(val pattern: String = "EEE, MMM d") : DataRef
+    data class Date(val pattern: String = "EEE, MMM d", val zone: String? = null) : DataRef
 
     @Serializable @SerialName("battery")
     data class Battery(val field: BatteryField = BatteryField.Percent) : DataRef
@@ -45,6 +45,18 @@ sealed interface DataRef {
     /** Phone settings that quick-settings tiles show (Wi-Fi, Do Not Disturb, ringer…). */
     @Serializable @SerialName("device")
     data class Device(val field: DeviceField = DeviceField.WifiOn) : DataRef
+
+    /** The next alarm set in the clock app. */
+    @Serializable @SerialName("alarm")
+    data class Alarm(val field: AlarmField = AlarmField.Time) : DataRef
+
+    /** Sunrise and sunset where you are. */
+    @Serializable @SerialName("sun")
+    data class Sun(val field: SunField = SunField.Sunrise) : DataRef
+
+    /** Time on the phone today ("1h 52m"; number: minutes). Needs usage access. */
+    @Serializable @SerialName("screentime")
+    data object ScreenTime : DataRef
 
     /** A value the widget owns, flipped by a [TapAction.ToggleState] tap. */
     @Serializable @SerialName("state")
@@ -154,7 +166,14 @@ object DataFormat {
     /** "3:54" from seconds. */
     fun duration(seconds: Long): String = "%d:%02d".format(seconds / 60, seconds % 60)
 
-    fun time(t: LocalDateTime, ref: DataRef.Time) = DataValue(dateTime(t, ref.pattern), number = t.hour + t.minute / 60.0)
+    /** [t] in another time zone, for world clocks. */
+    fun inZone(t: LocalDateTime, zone: String?): LocalDateTime = if (zone == null) t else runCatching {
+        t.atZone(java.time.ZoneId.systemDefault()).withZoneSameInstant(java.time.ZoneId.of(zone)).toLocalDateTime()
+    }.getOrDefault(t)
+
+    fun time(t: LocalDateTime, ref: DataRef.Time) = inZone(t, ref.zone).let { z -> DataValue(dateTime(z, ref.pattern), number = z.hour + z.minute / 60.0) }
+
+    fun date(t: LocalDateTime, ref: DataRef.Date) = DataValue(dateTime(inZone(t, ref.zone), ref.pattern))
 
     /** Temperature with no unit letter ("24°"). The number is in the chosen unit, so rules compare what the user sees. */
     fun temperature(celsius: Double, unit: TempUnit): DataValue {
@@ -183,7 +202,10 @@ object SampleData : DataSnapshot {
 
     override fun resolve(ref: DataRef): DataValue = when (ref) {
         is DataRef.Time -> DataFormat.time(now, ref)
-        is DataRef.Date -> DataValue(DataFormat.dateTime(now, ref.pattern))
+        is DataRef.Date -> DataFormat.date(now, ref)
+        is DataRef.Alarm -> AlarmFormat.value(now, now.plusHours(18).withMinute(0), ref.field)
+        is DataRef.Sun -> SunCalc.value(now, Places.cities.first { it.name == "Karachi" }, ref.field, java.time.ZoneId.of("Asia/Karachi"))
+        DataRef.ScreenTime -> DataValue("1h 52m", number = 112.0)
         is DataRef.Battery -> when (ref.field) {
             BatteryField.Percent -> DataValue("76%", number = 76.0)
             BatteryField.Charging -> DataValue("Charging", bool = true)
@@ -231,7 +253,7 @@ class PreviewSnapshot(private val base: DataSnapshot, private val overrides: Map
 /** Short, plain-English label for a chip ("Battery %"). */
 val DataRef.label: String
     get() = when (this) {
-        is DataRef.Time -> ClockParts.partOf(this)?.label ?: if (is12Hour) "Time 12h" else "Time"
+        is DataRef.Time -> (zone?.let { z -> Places.byZone(z)?.name ?: z.substringAfterLast('/').replace('_', ' ') }?.let { "$it " } ?: "") + (ClockParts.partOf(this)?.label ?: if (is12Hour) "Time 12h" else "Time")
         is DataRef.Date -> ClockParts.partOf(this)?.label ?: "Day & Date"
         is DataRef.Battery -> if (field == BatteryField.Percent) "Battery %" else "Charging"
         is DataRef.Weather -> when (field) {
@@ -261,6 +283,9 @@ val DataRef.label: String
             CalendarField.MinutesUntil -> "Minutes to Event"
         }
         is DataRef.WidgetState -> "Toggle: $key"
+        is DataRef.Alarm -> field.label
+        is DataRef.Sun -> field.label
+        DataRef.ScreenTime -> "Screen time"
     }
 
 /** How a rule condition names this value ("Battery %", "Hour of day"). */

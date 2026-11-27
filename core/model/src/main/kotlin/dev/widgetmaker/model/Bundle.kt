@@ -30,6 +30,7 @@ object Bundle {
                 is Layer.Image -> if (l.assetId.isNotBlank()) out += l.assetId
                 is Layer.Text -> (l.style.font as? FontRef.Asset)?.let { out += it.assetId }
                 is Layer.MonthGrid -> (l.font as? FontRef.Asset)?.let { out += it.assetId }
+                is Layer.WordClock -> (l.font as? FontRef.Asset)?.let { out += it.assetId }
                 is Layer.Group -> walk(l.children)
                 else -> Unit
             }

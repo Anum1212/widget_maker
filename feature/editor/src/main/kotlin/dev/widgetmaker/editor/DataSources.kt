@@ -4,7 +4,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.StateFlow
 
 /** Data sources that need the user to connect them. Time, date and battery always work. */
-enum class DataSource { Media, Weather, Calendar, Steps }
+enum class DataSource { Media, Weather, Calendar, Steps, ScreenTime, Sun }
 
 data class SourceStatus(val connected: Boolean, val detail: String)
 
@@ -20,6 +20,16 @@ interface DataSources {
 
     /** Opens the system screen where the user grants notification access (needed for media). */
     fun mediaAccessIntent(): android.content.Intent
+
+    /** Opens the system screen where the user switches on usage access (needed for screen time). */
+    fun usageAccessIntent(): android.content.Intent
+
+    /** Where sunrise and sunset are worked out for. */
+    fun place(): dev.widgetmaker.model.Place
+    val placeIsAuto: Boolean
+
+    /** Picks a city for sunrise and sunset; null goes back to the time zone's city. */
+    fun setPlace(place: dev.widgetmaker.model.Place?)
 }
 
 val LocalDataSources = staticCompositionLocalOf<DataSources?> { null }

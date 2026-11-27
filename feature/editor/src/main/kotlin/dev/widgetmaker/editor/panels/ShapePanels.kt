@@ -68,6 +68,10 @@ private val PresetNames = mapOf(
     SurfacePreset.CrispOutline to "Outline",
     SurfacePreset.LinearGradient to "Gradient",
     SurfacePreset.MeshGradient to "Mesh",
+    SurfacePreset.Clay to "Clay",
+    SurfacePreset.NeonTube to "Neon",
+    SurfacePreset.Pop to "Bold Pop",
+    SurfacePreset.DotMatrix to "Dot Matrix",
 )
 
 @Composable

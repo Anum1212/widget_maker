@@ -138,3 +138,39 @@ fun MonthPanel(layer: Layer.MonthGrid, tab: MonthTab, state: EditorState, vm: Ed
         MonthTab.Size -> SizeTab(layer, state.project, vm)
     }
 }
+
+// ---- Word clock ------------------------------------------------------------------------------
+
+enum class WordTab(val label: String) { Style("Style"), Colors("Colors"), Size("Size") }
+
+@Composable
+fun WordClockPanel(layer: Layer.WordClock, tab: WordTab, state: EditorState, vm: EditorViewModel) {
+    fun edit(k: String?, f: (Layer.WordClock) -> Layer.WordClock) = vm.editSelected(k) { f(it as Layer.WordClock) }
+    when (tab) {
+        WordTab.Style -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Lit words glow", style = MaterialTheme.typography.labelLarge)
+            Segmented(listOf(false to "Flat", true to "Glow"), layer.glow) { g -> edit(null) { it.copy(glow = g) } }
+            LabeledSlider("Letter size", layer.textScale * 100f, 30f..100f, { v -> edit("wscale") { it.copy(textScale = v / 100f) } }, { "${it.toInt()}%" })
+            LabeledSlider("Weight", layer.weight.toFloat(), 100f..900f, { w -> edit("wweight") { it.copy(weight = (w / 100f).toInt() * 100) } })
+            Text("Font", style = MaterialTheme.typography.labelLarge)
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val fonts = listOf("Sans" to dev.widgetmaker.model.FontRef.BuiltIn()) +
+                    dev.widgetmaker.render.BundledFonts.all.filter { it.category in setOf("Sans", "Rounded", "Digital", "Neon") }.map { it.name to dev.widgetmaker.model.FontRef.BuiltIn(it.key) }
+                items(fonts.size) { i ->
+                    val (name, ref) = fonts[i]
+                    androidx.compose.material3.FilterChip(selected = layer.font == ref, onClick = { edit(null) { it.copy(font = ref) } }, label = { Text(name) })
+                }
+            }
+        }
+        WordTab.Colors -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Lit words", style = MaterialTheme.typography.labelLarge)
+            SwatchRow(layer.litFill.primaryColor(), { c -> edit("wlit") { it.copy(litFill = dev.widgetmaker.model.Fill.Solid(c.toArgb32())) } })
+            Text("Other letters", style = MaterialTheme.typography.labelLarge)
+            SwatchRow(layer.dimFill.primaryColor(), { c -> edit("wdim") { it.copy(dimFill = dev.widgetmaker.model.Fill.Solid(c.toArgb32())) } })
+            LabeledSlider("Other letters see-through", (1f - (layer.dimFill as? dev.widgetmaker.model.Fill.Solid)?.color?.alpha?.div(255f).let { it ?: 0.15f }) * 100f, 0f..100f, { t ->
+                edit("wdima") { l -> l.copy(dimFill = dev.widgetmaker.model.Fill.Solid(dev.widgetmaker.model.TextLooks.mainColor(l.dimFill).withAlpha(1f - t / 100f))) }
+            }, { "${it.toInt()}%" })
+        }
+        WordTab.Size -> SizeTab(layer, state.project, vm)
+    }
+}

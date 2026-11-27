@@ -25,13 +25,14 @@ sealed Layer                                  // common: id, name, frame, visibl
  ├─ "image"  Layer.Image(assetId, fit, mask?: ShapeSpec, cornerRadii, live?: AlbumArt, adjust?)  //  tapAction?
  ├─ "progress" Layer.Progress(source: DataRef, min, max, style: ProgressStyle, shape, track?, fill)
  ├─ "icon"   Layer.Icon(icon: IconSet key, fill)                                  // element library
+ ├─ "wordclock" Layer.WordClock(font, weight, litFill, dimFill, glow, textScale)   // "IT IS TEN TO FOUR"
  ├─ "monthgrid" Layer.MonthGrid(font, weight, textFill, headerFill, todayFill, todayTextFill,
  │              weekStart: Sunday|Monday, showHeader, textScale)                   // this month, today circled
- └─ "group"  Layer.Group(children[], layout: GroupLayout, mask?: ShapeSpec, spin?: Hour|Minute|Second, flip: Boolean, adjust?)
+ └─ "group"  Layer.Group(children[], layout: GroupLayout, mask?: ShapeSpec, spin?: Hour|Minute|Second, spinZone?, flip: Boolean, adjust?)
 
 sealed ProgressStyle
  ├─ "bar"(direction: LeftToRight|RightToLeft|BottomToTop|TopToBottom)   // fills the inside of `shape`
- └─ "ring"(thickness, startAngle, sweep, roundCaps)
+ └─ "ring"(thickness, startAngle, sweep, roundCaps, knob, knobFill?)   // knob: a dot riding the arc end
 
 Frame(x, y, width, height, rotation)          // rotation: clockwise degrees around the center
 
@@ -48,7 +49,7 @@ sealed Fill
 Stroke(width, fill, align: Inside|Center|Outside, dash[])
 Shadow(color, dx, dy, blur, spread, inside)                    // stack several; inside = inner shadow or glow
 ColorAdjust(brightness -1..1, contrast 0..2, saturation 0..2) // applied as a color matrix
-SurfacePreset: FrostedGlass|SoftShadowCard|Neumorphic|CrispOutline|LinearGradient|MeshGradient
+SurfacePreset: FrostedGlass|SoftShadowCard|Neumorphic|CrispOutline|LinearGradient|MeshGradient|Clay|NeonTube|Pop|DotMatrix
 
 sealed GroupLayout
  ├─ "freeform"  ├─ "row"(spacing, padding, align)  └─ "column"(spacing, padding, align)
@@ -56,16 +57,18 @@ sealed GroupLayout
 TextStyleSpec(font: FontRef, size, weight, italic, fill: Fill, stroke?, shadows[],
               letterSpacing, lineHeight, align: Alignment9, case, curve, autoFit,
               minSize, maxLines, skewX)
-sealed FontRef  ├─ "builtin"(family)  └─ "asset"(assetId)
+sealed FontRef  ├─ "builtin"(family: sans|serif|mono… or a bundled font key: inter, fredoka, doto…)  └─ "asset"(assetId)
 sealed TextSegment  ├─ "text"(text)  └─ "chip"(data: DataRef)
 
 sealed DataRef                                                 // the "data chips"
- ├─ "time"(pattern: "HH:mm" 24h · "h:mm a" 12h with AM/PM · "a" AM/PM alone)
+ ├─ "time"(pattern: "HH:mm" 24h · "h:mm a" 12h with AM/PM · "a" AM/PM alone, zone?: "Asia/Tokyo" for world clocks)
  ├─ "date"(pattern)  ├─ "battery"(field: Percent|Charging)
  ├─ "weather"(field: Temperature|Condition|High|Low|Sky|City, unit: Celsius|Fahrenheit)   // Sky: Clear|PartlyCloudy|Cloudy|Rain|Thunder|Snow|Fog
  ├─ "media"(field: Title|Artist|Album|IsPlaying|Position|Duration|Progress)
  ├─ "calendar"(field: Title|StartTime|StartTime24|When|MinutesUntil)                 // Milestone 3
  ├─ "steps"  ├─ "device"(field: WifiOn|AirplaneOn|DoNotDisturb|RingerMode|DarkMode|AutoRotate|LocationOn|BatterySaver|BluetoothOn|BluetoothAudio)
+ ├─ "alarm"(field: Time|Time24|Day|When|IsSet)   ├─ "sun"(field: Sunrise|Sunset|Sunrise24|Sunset24|DaylightLeft|DayProgress|IsDay)
+ ├─ "screentime"
  └─ "state"(key)
 
 VisualRule(id, condition: Condition, effects: List<Effect>, enabled)
