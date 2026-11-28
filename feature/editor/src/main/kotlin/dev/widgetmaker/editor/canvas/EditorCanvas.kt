@@ -389,6 +389,7 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
             },
     ) {
         Canvas(Modifier.fillMaxSize().onGloballyPositioned { canvasInWindow = it.positionInWindow() }) {
+            if (state.showGrid) drawGrid(vp)
             // The widget itself, drawn by the shared renderer.
             drawIntoCanvas { c ->
                 val n = c.nativeCanvas
@@ -594,4 +595,27 @@ private fun DrawScope.drawCutoutHandles(sel: Placed, shape: Layer.Shape, vp: Vie
         drawPath(diamond, Color.White)
         drawPath(diamond, StudioColors.GuideSpacing, style = Stroke(1.5.dp.toPx()))
     }
+}
+
+/** Lines every 10 design units, and stronger ones on each launcher cell, lined up with the widget. */
+private fun DrawScope.drawGrid(vp: Viewport) {
+    val step = 10f * vp.ppu
+    if (step < 3f) return
+    val cell = dev.widgetmaker.model.WidgetSize.CELL * vp.ppu
+    val fine = Color.White.copy(alpha = 0.08f)
+    val strong = Color.White.copy(alpha = 0.22f)
+    val w = 1.dp.toPx()
+    fun lines(from: Float, extent: Float, vertical: Boolean) {
+        var i = kotlin.math.floor(-from / step).toInt()
+        while (true) {
+            val p = from + i * step
+            if (p > extent) break
+            val onCell = kotlin.math.abs((i * step / cell) - kotlin.math.round(i * step / cell)) < 0.01f
+            val col = if (onCell) strong else fine
+            if (vertical) drawLine(col, Offset(p, 0f), Offset(p, size.height), w) else drawLine(col, Offset(0f, p), Offset(size.width, p), w)
+            i++
+        }
+    }
+    lines(vp.origin.x, size.width, vertical = true)
+    lines(vp.origin.y, size.height, vertical = false)
 }

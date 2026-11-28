@@ -74,6 +74,11 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
                         dao.upsert(ProjectRow(p.id, p.name, now - i, now - i))
                     }
                     prefs.edit().putString(KEY_DEFAULT, built.first().id).apply()
+                    built.forEach(::markPristine)
+                }
+                if (!prefs.getBoolean(KEY_PRISTINE_CHECKED, false)) {
+                    findPristine()
+                    prefs.edit().putBoolean(KEY_PRISTINE_CHECKED, true).apply()
                 }
                 collectUnusedAssets()
             }
@@ -99,7 +104,7 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
             rows.map { r ->
                 // Unbound widgets show the default design.
                 val count = placed.count { w -> (bindings.firstOrNull { it.widgetId == w }?.projectId ?: default) == r.id }
-                ProjectSummary(r.id, r.name, r.updatedAt, count)
+                ProjectSummary(r.id, r.name, r.updatedAt, count, edited = !pristine.contains(PRISTINE + r.id))
             }
         }
 
@@ -147,9 +152,33 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
         if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
     }
 
+    // ---- Untouched ready-made designs -----------------------------------------------------------
+
+    /** Ready-made designs nobody has changed, by id, with the look they had when made. */
+    private val pristine = context.getSharedPreferences("pristine", Context.MODE_PRIVATE)
+
+    /** The design with every layer id blanked, so two copies of one template compare equal. */
+    private fun look(p: WidgetProject) = WidgetJson.encode(p.copy(id = "")).replace(Regex("\"id\":\\s*\"[^\"]*\""), "").hashCode().toString()
+
+    private fun markPristine(p: WidgetProject) = pristine.edit().putString(PRISTINE + p.id, look(p)).apply()
+
+    /** Once, for designs saved before this was tracked: a copy that still matches its template is untouched. */
+    private suspend fun findPristine() {
+        val byTitle = (Templates.gallery.map { it.title to it.build } + Templates.preinstalled().map { p -> p.name to { p } }).groupBy({ it.first }, { it.second })
+        for (row in dao.allProjects()) {
+            val p = loadFile(row.id) ?: continue
+            val title = p.name.replace(Regex(" \\d+$"), "")
+            val candidates = byTitle[title].orEmpty() + byTitle[p.name].orEmpty()
+            if (candidates.any { look(it().copy(id = p.id, name = p.name)) == look(p) }) markPristine(p)
+        }
+    }
+
     private suspend fun save(p: WidgetProject) {
         withContext(Dispatchers.IO) {
             writeFile(p)
+            // The first real change makes it the user's own design for good.
+            val was = pristine.getString(PRISTINE + p.id, null)
+            if (was != null && was != look(p)) pristine.edit().remove(PRISTINE + p.id).commit()
             val now = System.currentTimeMillis()
             val existing = dao.project(p.id)
             dao.upsert(ProjectRow(p.id, p.name, existing?.createdAt ?: now, now))
@@ -157,13 +186,14 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
         StudioWidgetProvider.refreshAll(context)
     }
 
-    override suspend fun create(project: WidgetProject): String {
+    override suspend fun create(project: WidgetProject, fromTemplate: Boolean): String {
         ensureReady()
         val names = dao.allProjects().map { it.name }.toSet()
         var name = project.name
         var n = 2
         while (name in names) name = "${project.name} ${n++}"
         val p = project.copy(name = name)
+        if (fromTemplate) withContext(Dispatchers.IO) { pristine.edit().putString(PRISTINE + p.id, look(p)).commit() }
         save(p)
         return p.id
     }
@@ -278,6 +308,8 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
     companion object {
         private const val TAG = "ProjectLibrary"
         private const val KEY_DEFAULT = "default_project"
+        private const val KEY_PRISTINE_CHECKED = "pristine_checked"
+        private const val PRISTINE = "p_"
         @Volatile private var instance: ProjectLibraryImpl? = null
         fun get(context: Context): ProjectLibraryImpl = instance ?: synchronized(this) {
             instance ?: ProjectLibraryImpl(context.applicationContext).also { instance = it }

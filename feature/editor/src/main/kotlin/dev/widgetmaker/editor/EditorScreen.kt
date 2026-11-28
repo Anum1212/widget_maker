@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Image
@@ -312,6 +313,7 @@ private fun TopBar(state: EditorState, vm: EditorViewModel, onBack: (() -> Unit)
                 DropdownMenuItem(text = { Text("Use my wallpaper") }, onClick = { onResetBackground(); menu = false })
                 DropdownMenuItem(text = { Text("Home screen…") }, leadingIcon = { Icon(Icons.Rounded.Widgets, null) }, onClick = { homeOpen = true; menu = false })
                 DropdownMenuItem(text = { Text(if (state.showRulers) "Hide rulers" else "Show rulers") }, leadingIcon = { Icon(Icons.Rounded.Straighten, null) }, onClick = { vm.toggleRulers(); menu = false })
+                DropdownMenuItem(text = { Text(if (state.showGrid) "Hide grid" else "Show grid") }, leadingIcon = { Icon(Icons.Rounded.GridOn, null) }, onClick = { vm.toggleGrid(); menu = false })
             }
         }
         Spacer(Modifier.size(4.dp))

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -99,6 +100,7 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                 .onFailure { snackbar.showSnackbar(it.message ?: "Couldn't import that file.") }
         }
     }
+    val importZip = { importer.launch(arrayOf("application/zip", "application/octet-stream")) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val p = exporting
         exporting = null
@@ -128,22 +130,25 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                     Text("Widget Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Your widgets", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                // Once the page scrolls, these move into the menu button at the bottom right.
                 androidx.compose.animation.AnimatedVisibility(
                     visible = !scrolled,
                     enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(),
                     exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(),
                 ) {
-                    androidx.compose.material3.Button(onClick = { templatesOpen = true }, colors = newColors, contentPadding = PaddingValues(horizontal = 14.dp)) {
-                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("New widget")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.FilledIconButton(
+                            onClick = { templatesOpen = true }, modifier = Modifier.size(44.dp),
+                            colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = NewWidgetBlue, contentColor = Color.White),
+                        ) { Icon(Icons.Rounded.Add, "New widget") }
+                        Spacer(Modifier.size(4.dp))
+                        IconButton(onClick = onNotes, modifier = Modifier.size(40.dp)) {
+                            Icon(androidx.compose.material.icons.Icons.Rounded.Edit, "Notes")
+                        }
+                        IconButton(onClick = importZip, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Rounded.FileOpen, "Import a .zip bundle")
+                        }
                     }
-                }
-                IconButton(onClick = onNotes, modifier = Modifier.size(40.dp)) {
-                    Icon(androidx.compose.material.icons.Icons.Rounded.Edit, "Notes")
-                }
-                IconButton(onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.FileOpen, "Import a .zip bundle")
                 }
             }
             // The tabs stay put while the page under them scrolls.
@@ -169,8 +174,10 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                 ) {
-                    val mine = projects.orEmpty()
-                    if (tab == GalleryTab.All || tab == GalleryTab.Mine) {
+                    // Widgets on the home screen come first. Untouched copies of ready-made designs that are not
+                    // placed are still just those designs, so they stay out.
+                    val mine = projects.orEmpty().filter { it.edited || it.placed > 0 }.sortedByDescending { it.placed > 0 }
+                    if (tab == GalleryTab.Mine) {
                         items(mine, key = { it.id }) { p ->
                             ProjectCard(
                                 p, library, onOpen = { onOpen(p.id) }, onPin = { onPin(p.id) },
@@ -180,7 +187,7 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                         if (tab == GalleryTab.Mine && projects != null && mine.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 Text(
-                                    "Widgets you make or edit show here.", style = MaterialTheme.typography.bodyMedium,
+                                    "Widgets you make or change show here.", style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp),
                                 )
                             }
@@ -191,12 +198,12 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                         items(shown, key = { "t-${it.key}" }) { t ->
                             DesignCard(
                                 t, previews.getValue(t.key),
-                                onEdit = { scope.launch { onOpen(library.create(t.build())) } },
+                                onEdit = { scope.launch { onOpen(library.create(t.build(), fromTemplate = true)) } },
                                 onPin = {
                                     scope.launch {
-                                        val id = library.create(t.build())
+                                        val id = library.create(t.build(), fromTemplate = true)
                                         onPin(id)
-                                        snackbar.showSnackbar("“${t.title}” is in Mine. Edit it there any time.")
+                                        snackbar.showSnackbar("“${t.title}” is in Mine while it is on your home screen.")
                                     }
                                 },
                             )
@@ -211,20 +218,28 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(),
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
         ) {
-            androidx.compose.material3.ExtendedFloatingActionButton(
-                onClick = { templatesOpen = true },
-                containerColor = NewWidgetBlue, contentColor = Color.White,
-                icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New widget") },
-            )
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = { menu = true }, containerColor = NewWidgetBlue, contentColor = Color.White,
+                ) { Icon(androidx.compose.material.icons.Icons.Rounded.Menu, "Menu") }
+                androidx.compose.material3.DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("New widget") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { menu = false; templatesOpen = true })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Notes") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Edit, null) }, onClick = { menu = false; onNotes() })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Import") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, onClick = { menu = false; importZip() })
+                }
+            }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
     }
 
+    WeatherSetup()
+
     if (templatesOpen) {
         NewWidgetSheet(onDismiss = { templatesOpen = false }, onBlank = { templatesOpen = false; sizing = true }) { p ->
             templatesOpen = false
-            scope.launch { onOpen(library.create(p)) }
+            scope.launch { onOpen(library.create(p, fromTemplate = true)) }
         }
     }
     // A blank canvas starts with its size; it can be changed any time in the editor.

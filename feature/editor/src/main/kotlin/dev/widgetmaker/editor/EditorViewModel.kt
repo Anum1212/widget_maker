@@ -86,6 +86,8 @@ data class EditorState(
     val extraSelectedIds: Set<String> = emptySet(),
     /** Rulers along the top and left of the canvas. */
     val showRulers: Boolean = true,
+    /** Lines every launcher cell, and fainter ones between, behind the widget. */
+    val showGrid: Boolean = false,
 ) {
     val selected: Layer? get() = selectedId?.let { LayerTree.find(project.layers, it) }
     /** The primary selection first, then the extra layers (all siblings). */
@@ -185,6 +187,7 @@ class EditorViewModel(
     fun setPanelTab(kind: String, index: Int) = _state.update { it.copy(panelTabs = it.panelTabs + (kind to index)) }
     fun setLayersOpen(open: Boolean) = _state.update { it.copy(layersOpen = open) }
     fun toggleRulers() = _state.update { it.copy(showRulers = !it.showRulers) }
+    fun toggleGrid() = _state.update { it.copy(showGrid = !it.showGrid) }
     fun setWallpaperMode(mode: WallpaperMode) = _state.update { it.copy(wallpaperMode = mode) }
 
     fun hitTest(p: Vec2, slopUnits: Float): Placed? = LayerTree.hitTest(_state.value.project.layers, p, slopUnits)
