@@ -50,7 +50,7 @@ object Templates {
     val gallery: List<Template> = listOf(
         Template("tilesorb", "Tiles & orb", "Time on white tiles over a dark card, with the date, weather and a time-of-day orb", 4, 2, ::tilesAndOrb, pack = "Tiles"),
         Template("tiles12h", "Tiles 12-hour", "12-hour time on tiles flush with a dark card, and an orb for morning, evening or night", 4, 2, ::tiles12h, pack = "Tiles"),
-    ) + Clean.templates + Violet.templates + Combos.templates + Mix.templates + Digital.designs.map { it.template() }
+    ) + Clean.templates + Violet.templates + Combos.templates + Mix.templates + Digital.designs.map { it.template() } + LiquidGlass.designs.map { it.template() }
 
     /** The designs a fresh install starts with, in the widget list. */
     fun preinstalled(): List<WidgetProject> = listOf(tilesAndOrb(), tiles12h())

@@ -337,7 +337,7 @@ private fun ago(ms: Long): String {
 
 /** The tabs over the grid: everything, your own widgets, then one per topic. */
 enum class GalleryTab(val label: String, val topic: Topic?, val pack: String? = null) {
-    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"),
+    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"), Glass("Glass", null, "Glass"),
     Clock("Clock", Topic.Clock), Date("Date", Topic.Date), Weather("Weather", Topic.Weather), Sun("Sun & moon", Topic.Day),
     Notes("Notes", Topic.Notes), Calendar("Calendar", Topic.Calendar), Battery("Battery", Topic.Battery),
     Music("Music", Topic.Music), Health("Health", Topic.Steps),

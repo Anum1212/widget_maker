@@ -11,7 +11,7 @@ import org.junit.Test
 class Milestone5Test {
 
     @Test fun everyTemplateBuildsFreshAndRoundTrips() {
-        assertEquals(258, Templates.gallery.size)
+        assertEquals(264, Templates.gallery.size)
         assertEquals(Templates.gallery.size, Templates.gallery.map { it.key }.toSet().size)
         for (t in Templates.gallery) {
             val a = t.build()
