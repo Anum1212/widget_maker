@@ -46,5 +46,6 @@ class TimeWordsTest {
         assertEquals("Afternoon", DataFormat.dateTime(LocalDateTime.of(2026, 7, 16, 14, 0), "daypart"))
         assertEquals("Night", DataFormat.dateTime(LocalDateTime.of(2026, 7, 16, 2, 0), "daypart"))
         assertEquals("026", DataFormat.dateTime(LocalDateTime.of(2026, 7, 16, 2, 0), "rest:yyyy"))
+        assertEquals("Sat", DataFormat.dateTime(LocalDateTime.of(2026, 7, 16, 2, 0), "next:2:EEE"))
     }
 }

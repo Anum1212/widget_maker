@@ -70,8 +70,8 @@ internal object MixKit {
         Layer.Icon(id = newId(), name = key, frame = Frame(x, y, w, h), icon = key, fill = s(col))
 
     /** The sky picture that follows the weather. [tint] draws it as white (or colored) lines. */
-    fun sky(x: Float, y: Float, w: Float, h: Float, tint: Long? = W, style: IconStyle = if (tint != null) IconStyle.Line else IconStyle.Flat): Layer.Group {
-        val g = weatherArt(style)
+    fun sky(x: Float, y: Float, w: Float, h: Float, tint: Long? = W, style: IconStyle = if (tint != null) IconStyle.Line else IconStyle.Flat, day: Int = 0): Layer.Group {
+        val g = weatherArt(style, day)
         return g.copy(
             frame = Frame(x, y, w, h),
             children = g.children.map { ch ->
@@ -109,11 +109,12 @@ internal object MixKit {
         id = newId(), name = name, width = cols * WidgetSize.CELL, height = rows * WidgetSize.CELL, gridColumns = cols, gridRows = rows, layers = layers,
     )
 
-    class Design(val key: String, val title: String, val cols: Int, val rows: Int, val topics: Set<Topic>, val build: () -> List<Layer>) {
-        fun template() = Template("mx_$key", title, "Mix", cols, rows, { project(title, cols, rows, build()) }, pack = "Mix", topics = topics)
+    class Design(val key: String, val title: String, val cols: Int, val rows: Int, val topics: Set<Topic>, val pack: String = "Mix", val build: () -> List<Layer>) {
+        private val prefix = if (pack == "Mix") "mx" else pack.lowercase().take(2)
+        fun template() = Template("${prefix}_$key", title, pack, cols, rows, { project(title, cols, rows, build()) }, pack = pack, topics = topics)
     }
 
-    fun d(key: String, title: String, cols: Int, rows: Int, vararg topics: Topic, build: () -> List<Layer>) = Design(key, title, cols, rows, topics.toSet(), build)
+    fun d(key: String, title: String, cols: Int, rows: Int, vararg topics: Topic, build: () -> List<Layer>) = Design(key, title, cols, rows, topics.toSet(), build = build)
 
     val Clock = Topic.Clock
     val Date = Topic.Date

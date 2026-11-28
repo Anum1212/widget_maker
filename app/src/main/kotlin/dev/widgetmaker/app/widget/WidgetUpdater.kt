@@ -27,6 +27,8 @@ import dev.widgetmaker.model.TapAction
 import dev.widgetmaker.model.TapTargets
 import dev.widgetmaker.model.Templates
 import dev.widgetmaker.model.WidgetProject
+import dev.widgetmaker.model.allNotes
+import dev.widgetmaker.model.withNotes
 import dev.widgetmaker.render.BitmapRenderer
 import dev.widgetmaker.render.FileRenderAssets
 import dev.widgetmaker.render.FlipFrame
@@ -90,11 +92,13 @@ object WidgetUpdater {
         val app = context.applicationContext
         val mgr = AppWidgetManager.getInstance(app)
         val library = ProjectLibraryImpl.get(app)
+        val notes = dev.widgetmaker.app.data.NoteBook.get(app)
         val renderer = WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(app)) { dev.widgetmaker.app.providers.phoneImage(it) }) // reuses Paints; one per pass
         // Each placed widget shows its own design. Designs shared by several widgets are read once.
         val loaded = mutableMapOf<String, Pair<WidgetProject, DataSnapshot>>()
         for (id in ids) {
-            val bound = library.projectForWidget(id) ?: Templates.blank()
+            // Notes that show a notebook note carry its current text, so a change to it redraws.
+            val bound = (library.projectForWidget(id) ?: Templates.blank()).let { it.copy(layers = it.layers.withNotes(notes::get)) }
             val (project, data) = loaded.getOrPut(bound.id) {
                 val device = DeviceData.get(app)
                 // Steps only update while something reads the sensor, so take a fresh reading for designs that show them.
@@ -152,7 +156,10 @@ object WidgetUpdater {
         // RemoteViews limit: about 1.5× the screen in bitmap memory, across all variants together.
         val dm = context.resources.displayMetrics
         val budget = ((dm.widthPixels.toLong() * dm.heightPixels * 1.2) / sizes.size).toInt().coerceIn(200_000, 1_200_000)
-        val targets = TapTargets.collect(project, data).take(MAX_TAP_SLOTS)
+        // Chosen tap actions first, then automatic ones (a clock opens the alarms, a date the calendar…).
+        val chosen = TapTargets.collect(project, data).take(MAX_TAP_SLOTS)
+        val targets = TapTargets.automatic(project, data).take(MAX_TAP_SLOTS - chosen.size) + chosen
+        val whole = TapTargets.main(project)
         val frosted = GlassBackdrop.usesFrost(project)
         // Cards that turn over this time. Turned (rotated) cards just change, as they can't fold straight.
         val cards = if (old == null || flipping.isEmpty()) emptyList()
@@ -178,7 +185,8 @@ object WidgetUpdater {
                 val note = listed.firstOrNull()
                 if (note == null) setViewVisibility(R.id.note_box, android.view.View.GONE) else noteList(context, id, project.id, note, r.placement, w, h, renderer)
                 setImageViewBitmap(R.id.widget_image, r.bitmap)
-                setOnClickPendingIntent(R.id.widget_root, openEditor(context, id, project.id))
+                // Empty space opens what the widget is mostly about; a widget with no data opens its design.
+                setOnClickPendingIntent(R.id.widget_root, whole?.let { pendingFor(context, id, MAX_TAP_SLOTS, it, project, null) } ?: openEditor(context, id, project.id))
                 // Flip cards: the old top half falls, then the new bottom half rises over the halfway image.
                 val pxPerUnit = r.placement.scale * r.bitmap.width / w
                 for (i in 0 until MAX_FLIP_CARDS) {
@@ -205,7 +213,7 @@ object WidgetUpdater {
                 }
                 for (i in 0 until MAX_TAP_SLOTS) {
                     val t = targets.getOrNull(i)
-                    val pi = t?.let { pendingFor(context, id, i, it.action, project.id) }
+                    val pi = t?.let { pendingFor(context, id, i, it.action, project, it.layerId) }
                     if (t == null || pi == null) {
                         setViewVisibility(slotIds[i], android.view.View.GONE)
                         continue
@@ -258,20 +266,33 @@ object WidgetUpdater {
         val rowsHeight = renderer.notes.rows(note, f.width).sumOf { it.height.toDouble() }.toFloat().coerceAtLeast(1f)
         val ppu = minOf(placement.scale, kotlin.math.sqrt(450_000f / (f.width * rowsHeight)), 3f).coerceAtLeast(0.5f)
         val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
-        for ((row, bmp) in renderer.notes.rowBitmaps(note, ppu)) {
+        val rowPictures = renderer.notes.rowBitmaps(note, ppu)
+        // Clear space under the last line, so a tap below the list still opens the note.
+        val filled = rowPictures.sumOf { it.second.height }
+        val rest = (f.height * ppu).roundToInt() - filled
+        val filler = if (rest > 4 && rowPictures.isNotEmpty()) android.graphics.Bitmap.createBitmap(rowPictures[0].second.width, rest, android.graphics.Bitmap.Config.ALPHA_8) else null
+        for ((row, bmp) in rowPictures) {
             val rv = RemoteViews(context.packageName, R.layout.note_row)
             rv.setImageViewBitmap(R.id.note_row_img, bmp)
-            if (row.kind == LineKind.Check) {
-                rv.setOnClickFillInIntent(R.id.note_row_img, Intent().putExtra(StudioWidgetProvider.EXTRA_LAYER, note.id).putExtra(StudioWidgetProvider.EXTRA_LINE, row.index))
-            }
+            // Checklist rows tick; any other row opens the note.
+            val fill = if (row.kind == LineKind.Check) Intent().putExtra(StudioWidgetProvider.EXTRA_LAYER, note.id).putExtra(StudioWidgetProvider.EXTRA_LINE, row.index)
+            else Intent().putExtra(StudioWidgetProvider.EXTRA_LAYER, note.id).putExtra(NoteTapActivity.EXTRA_OPEN, true)
+            rv.setOnClickFillInIntent(R.id.note_row_img, fill)
             items.addItem(row.index.toLong(), rv)
+        }
+        if (filler != null) {
+            val rv = RemoteViews(context.packageName, R.layout.note_row)
+            rv.setImageViewBitmap(R.id.note_row_img, filler)
+            rv.setOnClickFillInIntent(R.id.note_row_img, Intent().putExtra(StudioWidgetProvider.EXTRA_LAYER, note.id).putExtra(NoteTapActivity.EXTRA_OPEN, true))
+            items.addItem(Long.MAX_VALUE, rv)
         }
         setRemoteAdapter(R.id.note_list, items.build())
         setPendingIntentTemplate(
             R.id.note_list,
-            PendingIntent.getBroadcast(
+            PendingIntent.getActivity(
                 context, widgetId * 100 + 90,
-                Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_NOTE_TICK).putExtra(StudioWidgetProvider.EXTRA_PROJECT, projectId),
+                Intent(context, NoteTapActivity::class.java).putExtra(StudioWidgetProvider.EXTRA_PROJECT, projectId)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
         )
@@ -289,7 +310,12 @@ object WidgetUpdater {
         PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun pendingFor(context: Context, widgetId: Int, slot: Int, action: TapAction, projectId: String): PendingIntent? {
+    /**
+     * What a tap does on the home screen. [layerId] is the tapped layer; a note tap needs it to
+     * open the right note, or to choose one when the layer shows none yet.
+     */
+    private fun pendingFor(context: Context, widgetId: Int, slot: Int, action: TapAction, project: WidgetProject, layerId: String?): PendingIntent? {
+        val projectId = project.id
         val request = widgetId * 100 + slot + 1
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         return when (action) {
@@ -297,12 +323,16 @@ object WidgetUpdater {
                 ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 ?.let { PendingIntent.getActivity(context, request, it, flags) }
             TapAction.OpenEditor -> openEditor(context, widgetId, projectId)
+            TapAction.OpenNote -> {
+                val layer = project.layers.allNotes().let { all -> all.firstOrNull { it.id == layerId } ?: all.firstOrNull() } ?: return null
+                PendingIntent.getActivity(context, request, NoteTapActivity.openIntent(context, projectId, layer), flags)
+            }
             is TapAction.ToggleState -> PendingIntent.getBroadcast(
                 context, request,
                 Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_TOGGLE).putExtra(StudioWidgetProvider.EXTRA_KEY, action.key).putExtra(StudioWidgetProvider.EXTRA_PROJECT, projectId),
                 flags,
             )
-            is TapAction.OpenSystem -> PendingIntent.getActivity(context, request, SystemIntents.forTarget(action.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+            is TapAction.OpenSystem -> PendingIntent.getActivity(context, request, SystemIntents.forTarget(context, action.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
             TapAction.Flashlight -> PendingIntent.getBroadcast(
                 context, request, Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_TORCH), flags,
             )

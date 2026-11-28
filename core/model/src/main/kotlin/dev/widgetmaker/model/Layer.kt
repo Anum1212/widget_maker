@@ -192,6 +192,8 @@ sealed interface Layer {
         override val name: String = "Notes",
         override val frame: Frame,
         val doc: NoteDoc = NoteDoc(),
+        /** The notebook [Note] shown here. When set, [doc] is only a stand-in until it loads. */
+        val noteId: String? = null,
         val font: FontRef = FontRef.BuiltIn(),
         val size: Float = 15f,
         val color: Argb = Argb.White,

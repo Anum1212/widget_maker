@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -81,7 +82,7 @@ private val Backdrop = Brush.linearGradient(listOf(Color(0xFF2B1E5C), Color(0xFF
 
 /** The home of the app: every saved design, plus "New widget" and import. */
 @Composable
-fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (String) -> Unit = {}) {
+fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (String) -> Unit = {}, onNotes: () -> Unit = {}) {
     val projects by library.projects.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -124,7 +125,7 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).height(56.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Widget Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Widget Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Your widgets", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 androidx.compose.animation.AnimatedVisibility(
@@ -132,13 +133,16 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                     enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(),
                     exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(),
                 ) {
-                    androidx.compose.material3.Button(onClick = { templatesOpen = true }, colors = newColors) {
+                    androidx.compose.material3.Button(onClick = { templatesOpen = true }, colors = newColors, contentPadding = PaddingValues(horizontal = 14.dp)) {
                         Icon(Icons.Rounded.Add, null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.size(6.dp))
                         Text("New widget")
                     }
                 }
-                IconButton(onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream")) }) {
+                IconButton(onClick = onNotes, modifier = Modifier.size(40.dp)) {
+                    Icon(androidx.compose.material.icons.Icons.Rounded.Edit, "Notes")
+                }
+                IconButton(onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.FileOpen, "Import a .zip bundle")
                 }
             }
@@ -333,7 +337,7 @@ private fun ago(ms: Long): String {
 
 /** The tabs over the grid: everything, your own widgets, then one per topic. */
 enum class GalleryTab(val label: String, val topic: Topic?, val pack: String? = null) {
-    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"),
+    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"),
     Clock("Clock", Topic.Clock), Date("Date", Topic.Date), Weather("Weather", Topic.Weather), Sun("Sun & moon", Topic.Day),
     Notes("Notes", Topic.Notes), Calendar("Calendar", Topic.Calendar), Battery("Battery", Topic.Battery),
     Music("Music", Topic.Music), Health("Health", Topic.Steps),

@@ -10,7 +10,6 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import dev.widgetmaker.app.data.ProjectLibraryImpl
 import dev.widgetmaker.model.MediaCommand
-import dev.widgetmaker.model.updateNotes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,12 +64,8 @@ class StudioWidgetProvider : AppWidgetProvider() {
                 val projectId = intent.getStringExtra(EXTRA_PROJECT) ?: return
                 val layerId = intent.getStringExtra(EXTRA_LAYER) ?: return
                 val line = intent.getIntExtra(EXTRA_LINE, -1).takeIf { it >= 0 } ?: return
-                async {
-                    val store = ProjectLibraryImpl.get(context).storeFor(projectId)
-                    val p = store.load() ?: return@async
-                    // save() redraws every widget showing this design, with the item ticked.
-                    store.save(p.copy(layers = p.layers.updateNotes(layerId) { it.copy(doc = it.doc.toggleChecked(line)) }))
-                }
+                // Older widgets still send ticks here; newer ones go through NoteTapActivity.
+                NoteTapActivity.tick(context.applicationContext, projectId, layerId, line)
             }
             ACTION_MEDIA -> {
                 val cmd = intent.getStringExtra(EXTRA_KEY)?.let { runCatching { MediaCommand.valueOf(it) }.getOrNull() } ?: return

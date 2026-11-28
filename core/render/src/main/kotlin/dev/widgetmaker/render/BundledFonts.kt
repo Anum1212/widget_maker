@@ -109,7 +109,9 @@ object BundledFonts {
         return runCatching {
             val variable = font.files.firstOrNull { it.weight == null }
             if (variable != null) {
-                val tf = Typeface.Builder(am, variable.path).setFontVariationSettings("'wght' $w").setWeight(w).build()
+                // Doto's dots are square unless its roundness axis is turned up.
+                val extra = if (key == "doto") ", 'ROND' 100" else ""
+                val tf = Typeface.Builder(am, variable.path).setFontVariationSettings("'wght' $w$extra").setWeight(w).build()
                 if (italic) Typeface.create(tf, w, true) else tf
             } else {
                 val file = font.files.minByOrNull { abs((it.weight ?: 400) - w) } ?: return null

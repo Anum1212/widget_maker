@@ -25,6 +25,10 @@ sealed interface TapAction {
 
     @Serializable @SerialName("openEditor")
     data object OpenEditor : TapAction
+
+    /** Opens the note a Notes layer shows, or lets the user choose one. */
+    @Serializable @SerialName("openNote")
+    data object OpenNote : TapAction
 }
 
 @Serializable
@@ -34,5 +38,5 @@ enum class MediaCommand { PlayPause, Next, Previous, VolumeUp, VolumeDown, Mute 
 enum class SystemTarget(val label: String) {
     Wifi("Wi-Fi"), Bluetooth("Bluetooth"), MobileData("Mobile data"), Volume("Sound & volume"), DoNotDisturb("Do Not Disturb"),
     Airplane("Airplane mode"), Location("Location"), Display("Display & rotation"), BatterySaver("Battery saver"), Alarms("Alarms"),
-    CalendarApp("Calendar app"),
+    CalendarApp("Calendar app"), Weather("Weather app"), Battery("Battery usage"),
 }

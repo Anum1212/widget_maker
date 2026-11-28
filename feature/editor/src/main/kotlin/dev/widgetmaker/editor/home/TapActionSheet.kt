@@ -82,6 +82,7 @@ fun TapAction?.describe(appLabel: (String) -> String = { it }): String = when (t
         MediaCommand.Mute -> "Mute / unmute"
     }
     TapAction.OpenEditor -> "Opens Widget Studio"
+    TapAction.OpenNote -> "Opens the note"
     is TapAction.OpenSystem -> "Opens ${target.label}"
     TapAction.Flashlight -> "Flashlight on / off"
 }

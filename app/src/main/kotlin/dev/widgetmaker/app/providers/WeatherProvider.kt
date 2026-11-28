@@ -21,7 +21,12 @@ data class WeatherInfo(
     val source: String,
     /** The place the weather is for ("Alicante"), or blank. */
     val city: String = "",
+    /** Coming days, starting with today: [0] today, [1] tomorrow… Empty when the source has no forecast. */
+    val days: List<DayWeather> = emptyList(),
 )
+
+/** One day of a forecast. */
+data class DayWeather(val highC: Double, val lowC: Double, val condition: String)
 
 /**
  * Widget Studio never goes online, so weather has to come from somewhere on the device:
@@ -42,6 +47,10 @@ class WeatherProvider(context: Context) {
             updatedAt = prefs.getLong("updatedAt", 0L),
             source = prefs.getString("source", "manual") ?: "manual",
             city = prefs.getString("city", "") ?: "",
+            days = (prefs.getString("days", "") ?: "").split(';').mapNotNull { d ->
+                val p = d.split('|')
+                if (p.size < 3) null else DayWeather(p[0].toDoubleOrNull() ?: return@mapNotNull null, p[1].toDoubleOrNull() ?: return@mapNotNull null, p[2])
+            },
         )
     }
 
@@ -54,6 +63,7 @@ class WeatherProvider(context: Context) {
             putLong("updatedAt", w.updatedAt)
             putString("source", w.source)
             putString("city", w.city)
+            putString("days", w.days.joinToString(";") { "${it.highC}|${it.lowC}|${it.condition.replace(";", ",").replace("|", "/")}" })
         }.apply()
     }
 

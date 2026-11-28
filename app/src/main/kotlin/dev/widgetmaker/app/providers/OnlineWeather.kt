@@ -37,7 +37,7 @@ import kotlin.coroutines.resume
  */
 object OpenMeteo {
     class Place(val lat: Double, val lon: Double, val name: String)
-    class Forecast(val tempC: Double, val highC: Double?, val lowC: Double?, val code: Int)
+    class Forecast(val tempC: Double, val highC: Double?, val lowC: Double?, val code: Int, val days: List<DayWeather> = emptyList())
 
     private fun get(url: String): JSONObject {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -63,7 +63,7 @@ object OpenMeteo {
     suspend fun forecast(lat: Double, lon: Double): Forecast = withContext(Dispatchers.IO) {
         val o = get(
             "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f".format(Locale.US, lat, lon) +
-                "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+                "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=5",
         )
         val now = o.getJSONObject("current")
         val daily = o.optJSONObject("daily")
@@ -72,6 +72,16 @@ object OpenMeteo {
             highC = daily?.optJSONArray("temperature_2m_max")?.optDouble(0)?.takeIf { !it.isNaN() },
             lowC = daily?.optJSONArray("temperature_2m_min")?.optDouble(0)?.takeIf { !it.isNaN() },
             code = now.optInt("weather_code", 0),
+            days = daily?.let { d ->
+                val hi = d.optJSONArray("temperature_2m_max")
+                val lo = d.optJSONArray("temperature_2m_min")
+                val codes = d.optJSONArray("weather_code")
+                (0 until (hi?.length() ?: 0)).mapNotNull { i ->
+                    val h = hi?.optDouble(i)?.takeIf { !it.isNaN() } ?: return@mapNotNull null
+                    val l = lo?.optDouble(i)?.takeIf { !it.isNaN() } ?: return@mapNotNull null
+                    DayWeather(h, l, condition(codes?.optInt(i, 0) ?: 0))
+                }
+            }.orEmpty(),
         )
     }
 
@@ -154,7 +164,7 @@ object WeatherSync {
             }
             val f = OpenMeteo.forecast(place.lat, place.lon)
             WeatherProvider(context).save(
-                WeatherInfo(f.tempC, f.highC, f.lowC, OpenMeteo.condition(f.code), System.currentTimeMillis(), "Open-Meteo", place.name),
+                WeatherInfo(f.tempC, f.highC, f.lowC, OpenMeteo.condition(f.code), System.currentTimeMillis(), "Open-Meteo", place.name, f.days),
             )
             null
         }.getOrElse { "No connection to Open-Meteo. It will try again later." }

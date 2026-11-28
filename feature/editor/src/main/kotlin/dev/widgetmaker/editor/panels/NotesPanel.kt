@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyRow
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.FormatBold
+import androidx.compose.material.icons.rounded.FormatColorText
 import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.FormatStrikethrough
@@ -34,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,7 +94,7 @@ private val bundledFonts: List<Pair<String, FontRef>> by lazy {
 }
 
 @Composable
-private fun FontChips(selected: FontRef?, onPick: (FontRef) -> Unit) {
+internal fun FontChips(selected: FontRef?, onPick: (FontRef) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(bundledFonts.size) { i ->
             val (name, ref) = bundledFonts[i]
@@ -100,71 +103,186 @@ private fun FontChips(selected: FontRef?, onPick: (FontRef) -> Unit) {
     }
 }
 
-/** Shows the note's styles in the text field. Offsets don't change, so the mapping is the identity. */
-private class NoteStyles(private val doc: NoteDoc, private val baseSize: Float) : VisualTransformation {
+/**
+ * Shows the note in the text field as it will look: styles, bold headings, and a checkbox,
+ * bullet or number in front of each list line. The marks are display only, so the cursor skips
+ * over them and the text itself never contains them.
+ */
+private class NoteStyles(private val doc: NoteDoc, private val baseSize: Float, private val accent: Color) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
-        val styled = AnnotatedString.Builder(text.text).apply {
-            if (doc.text == text.text) {
-                for (r in doc.runs) {
-                    val s = r.style
-                    addStyle(
-                        SpanStyle(
-                            fontWeight = if (s.bold) FontWeight.Bold else null,
-                            fontStyle = if (s.italic) FontStyle.Italic else null,
-                            textDecoration = listOfNotNull(TextDecoration.Underline.takeIf { s.underline }, TextDecoration.LineThrough.takeIf { s.strike })
-                                .takeIf { it.isNotEmpty() }?.let { TextDecoration.combine(it) },
-                            color = s.color?.let { Color(it.value) } ?: Color.Unspecified,
-                            fontSize = s.size?.let { (it / baseSize).em } ?: androidx.compose.ui.unit.TextUnit.Unspecified,
-                        ),
-                        r.start.coerceIn(0, text.length), r.end.coerceIn(0, text.length),
-                    )
-                }
-                // Headings show bold in the field too.
-                val starts = doc.lineStarts()
-                doc.lineTexts().forEachIndexed { i, t ->
-                    if (doc.line(i).kind == LineKind.Heading && t.isNotEmpty()) addStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 1.2.em), starts[i], starts[i] + t.length)
+        if (doc.text != text.text) return TransformedText(text, OffsetMapping.Identity)
+        val lines = doc.lineTexts()
+        var number = 0
+        val marks = lines.indices.map { i ->
+            val l = doc.line(i)
+            if (l.kind == LineKind.Number) number++ else number = 0
+            when (l.kind) {
+                LineKind.Check -> if (l.checked) "☑  " else "☐  "
+                LineKind.Bullet -> "•  "
+                LineKind.Number -> "$number.  "
+                else -> ""
+            }
+        }
+        val starts = doc.lineStarts()
+        // Characters added before each line (all marks up to and including that line's own).
+        val before = marks.runningFold(0) { acc, m -> acc + m.length }.drop(1)
+        fun shift(o: Int): Int = o + before[doc.lineAt(o)]
+
+        val styled = AnnotatedString.Builder().apply {
+            lines.forEachIndexed { i, t ->
+                if (i > 0) append("\n")
+                val m = marks[i]
+                if (m.isNotEmpty()) withStyleSafe(SpanStyle(color = accent, fontWeight = FontWeight.Bold)) { append(m) }
+                append(t)
+            }
+            for (r in doc.runs) {
+                val s = r.style
+                val a = r.start.coerceIn(0, text.length)
+                val b = r.end.coerceIn(0, text.length)
+                if (a >= b) continue
+                addStyle(
+                    SpanStyle(
+                        fontWeight = if (s.bold) FontWeight.Bold else null,
+                        fontStyle = if (s.italic) FontStyle.Italic else null,
+                        textDecoration = listOfNotNull(TextDecoration.Underline.takeIf { s.underline }, TextDecoration.LineThrough.takeIf { s.strike })
+                            .takeIf { it.isNotEmpty() }?.let { TextDecoration.combine(it) },
+                        color = s.color?.let { Color(it.value) } ?: Color.Unspecified,
+                        fontSize = s.size?.let { (it / baseSize).em } ?: androidx.compose.ui.unit.TextUnit.Unspecified,
+                    ),
+                    shift(a), shift(b - 1) + 1,
+                )
+            }
+            lines.forEachIndexed { i, t ->
+                if (t.isEmpty()) return@forEachIndexed
+                val a = shift(starts[i])
+                val b = a + t.length
+                when {
+                    doc.line(i).kind == LineKind.Heading -> addStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 1.2.em), a, b)
+                    doc.line(i).checked -> addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = Color.Gray), a, b)
                 }
             }
         }.toAnnotatedString()
-        return TransformedText(styled, OffsetMapping.Identity)
+
+        val mapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int = shift(offset.coerceIn(0, text.length))
+            override fun transformedToOriginal(offset: Int): Int {
+                for (i in lines.indices) {
+                    val lineStart = starts[i] + before[i] // first text character of line i, after its mark
+                    val lineEnd = lineStart + lines[i].length
+                    if (offset <= lineEnd) return (offset - before[i]).coerceIn(starts[i], starts[i] + lines[i].length)
+                }
+                return text.length
+            }
+        }
+        return TransformedText(styled, mapping)
     }
 }
 
-/** The Write tab: what the note says, and a button to open the full-screen editor. */
+private inline fun AnnotatedString.Builder.withStyleSafe(style: SpanStyle, block: AnnotatedString.Builder.() -> Unit) {
+    val i = pushStyle(style)
+    try { block() } finally { pop(i) }
+}
+
+/**
+ * The Write tab: which note the widget shows. A note from the Notes list stays in step with it;
+ * "Its own text" keeps a note that belongs to this design only.
+ */
 @Composable
 private fun NoteWriter(layer: Layer.Notes, edit: (String?, (Layer.Notes) -> Layer.Notes) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+    val book = dev.widgetmaker.editor.notes.LocalNoteBook.current
+    val notes by (book?.notes ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList())).collectAsState()
+    var openOwn by remember { mutableStateOf(false) }
+    var openShared by remember { mutableStateOf<String?>(null) }
+    val shown = layer.noteId?.let { id -> notes.firstOrNull { it.id == id } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Shows", style = MaterialTheme.typography.labelLarge)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            item { FilterChip(selected = layer.noteId == null, onClick = { edit(null) { it.copy(noteId = null) } }, label = { Text("Its own text") }) }
+            items(notes.size) { i ->
+                val n = notes[i]
+                FilterChip(
+                    selected = layer.noteId == n.id, onClick = { edit(null) { it.copy(noteId = n.id) } },
+                    label = { Text(n.title.ifBlank { n.preview(1).ifBlank { "Untitled" } }.take(24)) },
+                )
+            }
+            if (book != null) item {
+                androidx.compose.material3.AssistChip(
+                    onClick = {
+                        val n = dev.widgetmaker.model.Note()
+                        book.save(n)
+                        edit(null) { it.copy(noteId = n.id) }
+                        openShared = n.id
+                    },
+                    label = { Text("New note") },
+                )
+            }
+        }
         Text(
-            "${layer.doc.lineCount} lines. On the home screen the note scrolls, and tapping a checklist item ticks it.",
+            when {
+                shown != null -> "This widget shows “${shown.title.ifBlank { "Untitled" }}” from your notes. Changes there show here, and ticks on the home screen save to it."
+                layer.noteId != null -> "The chosen note was deleted, so the widget shows its own text."
+                else -> "${layer.doc.lineCount} lines that belong to this design. On the home screen the note scrolls, and tapping a checklist item ticks it."
+            },
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        androidx.compose.material3.Button(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("Edit note") }
+        androidx.compose.material3.Button(
+            onClick = { if (shown != null) openShared = shown.id else openOwn = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Edit note") }
     }
-    if (open) {
+    if (openOwn || openShared != null) {
         androidx.compose.ui.window.Dialog(
-            onDismissRequest = { open = false },
+            onDismissRequest = { openOwn = false; openShared = null },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
-                NoteEditor(layer, edit, onDone = { open = false })
+                val shared = openShared
+                if (shared != null && book != null) {
+                    dev.widgetmaker.editor.notes.NoteEditScreen(book, shared, onBack = { openShared = null }, onDeleted = { edit(null) { it.copy(noteId = null) } })
+                } else {
+                    NoteEditor(layer, edit, onDone = { openOwn = false })
+                }
             }
         }
     }
 }
 
 /**
- * Full-screen note editor. The toolbar sits at the top so it stays in view above the keyboard;
- * the text fills the rest. Styles apply to the selection, or to the word the cursor is in.
+ * Full-screen note editor for a layer's own text. The toolbar sits at the top so it stays in
+ * view above the keyboard; the text fills the rest.
  */
 @Composable
 private fun NoteEditor(layer: Layer.Notes, edit: (String?, (Layer.Notes) -> Layer.Notes) -> Unit, onDone: () -> Unit) {
-    val doc = layer.doc
-    var field by remember(layer.id) { mutableStateOf(TextFieldValue(doc.text)) }
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Edit note", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            androidx.compose.material3.TextButton(onClick = onDone) { Text("Done") }
+        }
+        RichNoteEditor(
+            doc = layer.doc, key = layer.id, baseSize = layer.size, baseFont = layer.font,
+            update = { k, f -> edit(k) { it.copy(doc = f(it.doc)) } },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * Rich text editing for a note: bold, italic, underline, strikethrough, color, size and font for
+ * the selection (or the word the cursor is in), and headings, bullets, numbers and checklists
+ * for lines. [update] applies a change to the latest note; [key] identifies the note.
+ */
+@Composable
+fun RichNoteEditor(
+    doc: NoteDoc, key: String, baseSize: Float, baseFont: FontRef?,
+    update: (String?, (NoteDoc) -> NoteDoc) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Write your note",
+    plainField: Boolean = false,
+) {
+    var field by remember(key) { mutableStateOf(TextFieldValue(doc.text)) }
     // Texts this field sent lately. The note catches up a moment later, so only a text the field
     // never sent (undo, a tick from the home screen) is an outside change worth copying in.
-    val sent = remember(layer.id) { ArrayDeque(listOf(doc.text)) }
-    // Undo and other outside changes replace the text; keep the cursor where it can be.
+    val sent = remember(key) { ArrayDeque(listOf(doc.text)) }
     LaunchedEffect(doc.text) {
         if (doc.text !in sent) {
             sent.addLast(doc.text)
@@ -173,72 +291,98 @@ private fun NoteEditor(layer: Layer.Notes, edit: (String?, (Layer.Notes) -> Laye
     }
     val sel = field.selection
     val range: IntRange = if (!sel.collapsed) minOf(sel.start, sel.end) until maxOf(sel.start, sel.end) else wordAt(doc.text, sel.start)
-    fun format(key: String, change: (NoteStyle) -> NoteStyle) = edit(key) { it.copy(doc = it.doc.format(range.first, range.last + 1, change)) }
+    fun format(k: String, change: (NoteStyle) -> NoteStyle) = update(k) { it.format(range.first, range.last + 1, change) }
     fun has(test: (NoteStyle) -> Boolean) = !range.isEmpty() && doc.all(range.first, range.last + 1, test)
     val firstLine = doc.lineAt(minOf(sel.start, sel.end))
     val lastLine = doc.lineAt(maxOf(sel.start, sel.end))
+    var colorsOpen by remember(key) { mutableStateOf(false) }
 
-    Column(
-        Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Edit note", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            androidx.compose.material3.TextButton(onClick = onDone) { Text("Done") }
-        }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             @Composable
             fun styleButton(icon: ImageVector, label: String, on: Boolean, change: (NoteStyle, Boolean) -> NoteStyle) =
-                FilledIconToggleButton(checked = on, onCheckedChange = { v -> format("nfmt-$label") { change(it, v) } }, enabled = !range.isEmpty()) { Icon(icon, label) }
+                FilledIconToggleButton(checked = on, onCheckedChange = { v -> format("nfmt-$label") { change(it, v) } }, enabled = !range.isEmpty(), modifier = Modifier.size(38.dp)) { Icon(icon, label) }
             @Composable
             fun kindButton(icon: ImageVector, label: String, k: LineKind) =
                 FilledIconToggleButton(
                     checked = (firstLine..lastLine).all { doc.line(it).kind == k },
-                    onCheckedChange = { edit(null) { it.copy(doc = it.doc.setKind(firstLine, lastLine, k)) } },
+                    onCheckedChange = { update(null) { it.setKind(firstLine, lastLine, k) } },
+                    modifier = Modifier.size(38.dp),
                 ) { Icon(icon, label) }
+            kindButton(Icons.Rounded.CheckBox, "Checklist", LineKind.Check)
+            kindButton(Icons.AutoMirrored.Rounded.FormatListBulleted, "Bullets", LineKind.Bullet)
+            kindButton(Icons.Rounded.FormatListNumbered, "Numbered list", LineKind.Number)
+            kindButton(Icons.Rounded.Title, "Heading", LineKind.Heading)
+            Spacer(Modifier.width(6.dp))
             styleButton(Icons.Rounded.FormatBold, "Bold", has { it.bold }) { s, v -> s.copy(bold = v) }
             styleButton(Icons.Rounded.FormatItalic, "Italic", has { it.italic }) { s, v -> s.copy(italic = v) }
             styleButton(Icons.Rounded.FormatUnderlined, "Underline", has { it.underline }) { s, v -> s.copy(underline = v) }
+            FilledIconToggleButton(checked = colorsOpen, onCheckedChange = { colorsOpen = it }, modifier = Modifier.size(38.dp)) { Icon(Icons.Rounded.FormatColorText, "Text color") }
             styleButton(Icons.Rounded.FormatStrikethrough, "Strikethrough", has { it.strike }) { s, v -> s.copy(strike = v) }
-            Spacer(Modifier.width(8.dp))
-            kindButton(Icons.Rounded.Title, "Heading", LineKind.Heading)
-            kindButton(Icons.AutoMirrored.Rounded.FormatListBulleted, "Bullets", LineKind.Bullet)
-            kindButton(Icons.Rounded.FormatListNumbered, "Numbered list", LineKind.Number)
-            kindButton(Icons.Rounded.CheckBox, "Checklist", LineKind.Check)
             if (doc.line(firstLine).kind == LineKind.Check) {
-                OutlinedButton(onClick = { edit(null) { it.copy(doc = it.doc.toggleChecked(firstLine)) } }) {
+                OutlinedButton(onClick = { update(null) { it.toggleChecked(firstLine) } }) {
                     Text(if (doc.line(firstLine).checked) "Untick" else "Tick")
                 }
             }
         }
-        SwatchRow(null, { c -> if (!range.isEmpty()) format("nfcolor") { it.copy(color = c.toArgb32()) } })
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Small" to 0.8f, "Normal" to 1f, "Large" to 1.3f, "Huge" to 1.7f).forEach { (name, k) ->
-                val target = if (k == 1f) null else layer.size * k
-                FilterChip(selected = has { it.size == target }, enabled = !range.isEmpty(), onClick = { format("nfsize") { it.copy(size = target) } }, label = { Text(name) })
+        // Text color: for the selection, or else the whole line the cursor is on.
+        if (colorsOpen) {
+            val target = if (!sel.collapsed) range else doc.lineStarts().let { s -> val a = s[firstLine]; val b = s.getOrNull(lastLine + 1)?.minus(1) ?: doc.text.length; a until b }
+            fun paint(c: Argb?) { if (!target.isEmpty()) update("nfcolor") { it.format(target.first, target.last + 1) { st -> st.copy(color = c) } } }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { SwatchRow(null, { c -> paint(c.toArgb32()) }) }
+                androidx.compose.material3.TextButton(onClick = { paint(null) }) { Text("Default") }
             }
-            OutlinedButton(onClick = { format("nfclear") { NoteStyle.Plain } }, enabled = !range.isEmpty()) { Text("Clear") }
+            Text(
+                if (!sel.collapsed) "Colors the selected text." else "Colors this line. Select words to color just those.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        FontChips(null) { f -> if (!range.isEmpty()) format("nffont") { it.copy(font = if (f == layer.font) null else f) } }
+        // Size and font show once text is selected, keeping the toolbar short while typing.
+        if (!range.isEmpty() && !sel.collapsed) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Small" to 0.8f, "Normal" to 1f, "Large" to 1.3f, "Huge" to 1.7f).forEach { (name, k) ->
+                    val target = if (k == 1f) null else baseSize * k
+                    FilterChip(selected = has { it.size == target }, onClick = { format("nfsize") { it.copy(size = target) } }, label = { Text(name) })
+                }
+                OutlinedButton(onClick = { format("nfclear") { NoteStyle.Plain } }) { Text("Clear") }
+            }
+            FontChips(null) { f -> format("nffont") { it.copy(font = if (f == baseFont) null else f) } }
+        }
         Text(
             if (range.isEmpty()) "Select words, or put the cursor in one, to style them." else "Styling “${doc.text.substring(range.first, range.last + 1).take(30)}”",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(
-            value = field,
-            onValueChange = { v ->
-                field = v
-                sent.addLast(v.text)
-                while (sent.size > 64) sent.removeFirst()
-                if (v.text != doc.text) edit("note-text") { it.copy(doc = it.doc.edit(v.text)) }
-            },
-            visualTransformation = NoteStyles(doc, layer.size),
-            placeholder = { Text("Write your note") },
-            modifier = Modifier.fillMaxWidth().weight(1f),
-        )
+        val onChange: (TextFieldValue) -> Unit = { v ->
+            field = v
+            sent.addLast(v.text)
+            while (sent.size > 64) sent.removeFirst()
+            if (v.text != doc.text) update("note-text") { it.edit(v.text) }
+        }
+        if (plainField) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = field, onValueChange = onChange,
+                visualTransformation = NoteStyles(doc, baseSize, MaterialTheme.colorScheme.primary),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                decorationBox = { inner ->
+                    androidx.compose.foundation.layout.Box {
+                        if (field.text.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        inner()
+                    }
+                },
+            )
+        } else {
+            OutlinedTextField(
+                value = field, onValueChange = onChange,
+                visualTransformation = NoteStyles(doc, baseSize, MaterialTheme.colorScheme.primary),
+                placeholder = { Text(placeholder) },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+        }
     }
 }
-
 
 /** The word around [offset], or an empty range when the cursor isn't in one. */
 private fun wordAt(text: String, offset: Int): IntRange {

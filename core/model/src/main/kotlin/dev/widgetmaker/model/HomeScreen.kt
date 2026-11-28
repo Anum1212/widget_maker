@@ -59,6 +59,79 @@ object TapTargets {
         walk(project.layers, Affine.Identity)
         return out
     }
+
+    /**
+     * Taps for layers the designer gave no action, from what they show: a clock opens the alarms,
+     * a date the calendar, weather the weather app, a note the notebook. Listed bottom to top,
+     * and before [collect]'s targets, so a chosen action always wins where they overlap.
+     */
+    fun automatic(project: WidgetProject, data: DataSnapshot): List<TapTarget> {
+        val out = mutableListOf<TapTarget>()
+        fun box(l: Layer, world: Affine): Rect? {
+            val pts = listOf(Vec2(0f, 0f), Vec2(l.frame.width, 0f), Vec2(l.frame.width, l.frame.height), Vec2(0f, l.frame.height)).map(world::map)
+            val r = Rect(max(0f, pts.minOf { it.x }), max(0f, pts.minOf { it.y }), min(project.width, pts.maxOf { it.x }), min(project.height, pts.maxOf { it.y }))
+            return r.takeIf { it.width > 0f && it.height > 0f }
+        }
+        fun walk(layers: List<Layer>, parent: Affine) {
+            for (raw in layers) {
+                val l = RuleEngine.apply(raw, data)
+                if (!l.visible || l.opacity <= 0f || l.tapAction != null) continue
+                val world = parent * l.frame.toParent()
+                val action = intent(l)
+                when {
+                    action != null -> box(l, world)?.let { out += TapTarget(l.id, it, action) }
+                    l is Layer.Group -> walk(LayoutEngine.arrange(l), world)
+                }
+            }
+        }
+        walk(project.layers, Affine.Identity)
+        return out
+    }
+
+    /** Where a tap on the widget's empty space goes: what most of it is about, if anything. */
+    fun main(project: WidgetProject): TapAction? =
+        project.layers.mapNotNull(::intent).groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+
+    /** What [l] is about, as a tap. A group counts only when everything in it agrees. */
+    fun intent(l: Layer): TapAction? = when (l) {
+        is Layer.Notes -> TapAction.OpenNote
+        is Layer.WordClock -> TapAction.OpenSystem(SystemTarget.Alarms)
+        is Layer.MonthGrid -> TapAction.OpenSystem(SystemTarget.CalendarApp)
+        is Layer.Group -> if (l.spin != null) TapAction.OpenSystem(SystemTarget.Alarms) else {
+            val kids = l.children.map(::intent)
+            kids.filterNotNull().distinct().singleOrNull()?.takeIf { l.children.isNotEmpty() }
+                ?: fromRefs(l.rules.flatMap { it.condition.refs() })
+        }
+        else -> fromRefs(contentRefs(l)) ?: fromRefs(l.rules.flatMap { it.condition.refs() })
+    }
+
+    private fun contentRefs(l: Layer): List<DataRef> = when (l) {
+        is Layer.Text -> l.content.filterIsInstance<TextSegment.Chip>().map { it.data }
+        is Layer.Progress -> listOf(l.source)
+        else -> emptyList()
+    }
+
+    private fun Condition.refs(): List<DataRef> = when (this) {
+        is Condition.Compare -> listOf(data)
+        is Condition.AllOf -> conditions.flatMap { it.refs() }
+        is Condition.AnyOf -> conditions.flatMap { it.refs() }
+        is Condition.Not -> condition.refs()
+    }
+
+    private fun fromRefs(refs: List<DataRef>): TapAction? {
+        fun sys(t: SystemTarget) = TapAction.OpenSystem(t)
+        return when {
+            refs.isEmpty() -> null
+            refs.any { it is DataRef.Calendar } -> sys(SystemTarget.CalendarApp)
+            refs.any { it is DataRef.Alarm } -> sys(SystemTarget.Alarms)
+            refs.any { it is DataRef.Weather } -> sys(SystemTarget.Weather)
+            refs.any { it is DataRef.Battery } -> sys(SystemTarget.Battery)
+            refs.any { it is DataRef.Time } -> sys(SystemTarget.Alarms)
+            refs.any { it is DataRef.Date } -> sys(SystemTarget.CalendarApp)
+            refs.any { it is DataRef.Sun } -> sys(SystemTarget.Weather)
+            else -> null
+        }
+    }
 }
 
 /** How often the home-screen widget needs redrawing, from the data it shows. */

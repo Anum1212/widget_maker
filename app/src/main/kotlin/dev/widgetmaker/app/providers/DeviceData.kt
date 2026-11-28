@@ -71,7 +71,17 @@ data class DeviceSnapshot(
         }
         is DataRef.Weather -> {
             val w = weather
+            val day = if (ref.day > 0) w?.days?.getOrNull(ref.day) else null
             when {
+                // A forecast day: its high is "the" temperature; unknown until online weather has run.
+                ref.day > 0 -> when {
+                    day == null -> if (ref.field == WeatherField.Sky) DataValue(dev.widgetmaker.model.Sky.Clear.name) else DataValue.Missing
+                    ref.field == WeatherField.Temperature || ref.field == WeatherField.High -> DataFormat.temperature(day.highC, ref.unit)
+                    ref.field == WeatherField.Low -> DataFormat.temperature(day.lowC, ref.unit)
+                    ref.field == WeatherField.Sky -> DataValue(dev.widgetmaker.model.Sky.from(day.condition).name)
+                    ref.field == WeatherField.City -> DataValue(w?.city?.ifBlank { "—" } ?: "—")
+                    else -> DataValue(day.condition)
+                }
                 w == null -> when (ref.field) {
                     WeatherField.Condition -> DataValue("No weather yet")
                     WeatherField.Sky -> DataValue(dev.widgetmaker.model.Sky.Clear.name)

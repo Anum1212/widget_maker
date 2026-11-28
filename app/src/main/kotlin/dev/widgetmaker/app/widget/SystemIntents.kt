@@ -18,6 +18,28 @@ import kotlinx.coroutines.withTimeoutOrNull
  * data themselves, so tiles open the system's own panel (a pop-up on 10+) or settings screen.
  */
 object SystemIntents {
+    /** Weather apps phones ship with, most likely first. */
+    private val weatherApps = listOf(
+        "com.sec.android.daemonapp", // Samsung Weather
+        "com.google.android.apps.weather", "com.miui.weather2", "com.oplus.weather", "net.oneplus.weather",
+        "com.huawei.android.totemweather", "com.motorola.weather", "com.accuweather.android", "com.weather.Weather",
+    )
+
+    /** Like [forTarget], but finds the phone's own apps where Android has no standard way in. */
+    fun forTarget(context: Context, target: SystemTarget): Intent {
+        val pm = context.packageManager
+        fun Intent.opens() = resolveActivity(pm) != null
+        return when (target) {
+            SystemTarget.Weather -> weatherApps.firstNotNullOfOrNull { pm.getLaunchIntentForPackage(it) }
+                ?: Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=weather"))
+            SystemTarget.Battery -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY).takeIf { it.opens() } ?: Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            SystemTarget.Alarms -> forTarget(target).takeIf { it.opens() } ?: Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+            SystemTarget.CalendarApp -> forTarget(target).takeIf { it.opens() }
+                ?: Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
+            else -> forTarget(target)
+        }
+    }
+
     fun forTarget(target: SystemTarget): Intent = when (target) {
         SystemTarget.Wifi -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_WIFI) else Intent(Settings.ACTION_WIFI_SETTINGS)
         SystemTarget.Bluetooth -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
@@ -30,6 +52,8 @@ object SystemIntents {
         SystemTarget.BatterySaver -> Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
         SystemTarget.Alarms -> Intent(AlarmClock.ACTION_SHOW_ALARMS)
         SystemTarget.CalendarApp -> Intent(Intent.ACTION_VIEW, android.net.Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis()))
+        SystemTarget.Weather -> Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=weather"))
+        SystemTarget.Battery -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
     }
 }
 

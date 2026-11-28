@@ -15,7 +15,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.lifecycleScope
 import dev.widgetmaker.app.data.AssetRepository
+import dev.widgetmaker.app.data.NoteBook
+import dev.widgetmaker.editor.notes.LocalNoteBook
+import dev.widgetmaker.editor.notes.NoteEditScreen
+import dev.widgetmaker.editor.notes.NotesListScreen
+import kotlinx.coroutines.launch
 import dev.widgetmaker.app.data.ProjectLibraryImpl
 import dev.widgetmaker.app.providers.DeviceData
 import dev.widgetmaker.app.widget.HomeScreenControl
@@ -33,11 +39,20 @@ import dev.widgetmaker.render.FileRenderAssets
 import dev.widgetmaker.render.WidgetRenderer
 
 /**
- * Two screens: the gallery of saved designs, and the editor for one of them. A widget tap that
- * opens the editor passes [EXTRA_PROJECT], so it goes straight to that design.
+ * The gallery of saved designs, the editor for one of them, and the notebook. Widget taps land
+ * here with [EXTRA_PROJECT] (edit that design), [EXTRA_NOTE] (open that note) or
+ * [EXTRA_PICK_PROJECT] and [EXTRA_PICK_LAYER] (choose the note a widget shows).
  */
 class MainActivity : ComponentActivity() {
     private var openProject by mutableStateOf<String?>(null)
+    private var openNote by mutableStateOf<String?>(null)
+    private var notesOpen by mutableStateOf(false)
+    private var pickFor by mutableStateOf<Pair<String, String>?>(null)
+    /** Opened by a note tap on the home screen, so leaving the note goes back there. */
+    private var fromWidget = false
+    /** The design and notes layer of the tapped widget, and the note it shows. */
+    private var widgetSlot by mutableStateOf<Pair<String, String>?>(null)
+    private var shownNote by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,8 +60,9 @@ class MainActivity : ComponentActivity() {
         val app = applicationContext
         val library = ProjectLibraryImpl.get(app)
         val device = DeviceData.get(app)
+        val notes = NoteBook.get(app)
         openProject = savedInstanceState?.getString(EXTRA_PROJECT) ?: intent?.getStringExtra(EXTRA_PROJECT)
-        if (savedInstanceState == null) intent?.let(::rememberWidgetBounds)
+        if (savedInstanceState == null) intent?.let { rememberWidgetBounds(it); readNoteExtras(it) }
 
         setContent {
             // Same asset-aware renderer as the home-screen widget.
@@ -57,17 +73,59 @@ class MainActivity : ComponentActivity() {
                 LocalRenderer provides renderer,
                 LocalDataSources provides device,
                 LocalProjectLibrary provides library,
+                LocalNoteBook provides notes,
             ) {
                 StudioTheme {
                     if (!ready) return@StudioTheme
-                    when (val id = openProject) {
-                        null -> {
+                    val noteId = openNote
+                    val picking = pickFor
+                    val slot = widgetSlot
+                    when {
+                        noteId != null -> NoteEditScreen(
+                            notes, noteId,
+                            onBack = {
+                                openNote = null
+                                if (fromWidget && !notesOpen && pickFor == null) finish()
+                            },
+                            // Opened from a widget: offer to show a different note there.
+                            onChangeNote = if (slot != null && !notesOpen && pickFor == null) ({ openNote = null; pickFor = slot }) else null,
+                        )
+                        notesOpen || picking != null -> NotesListScreen(
+                            notes, picking = picking != null,
+                            selected = if (picking != null) shownNote else null,
+                            onBack = {
+                                notesOpen = false; pickFor = null
+                                if (fromWidget) finish()
+                            },
+                            onOpen = { openNote = it },
+                            onPick = { id ->
+                                val (project, layer) = picking ?: return@NotesListScreen
+                                lifecycleScope.launch {
+                                    notes.show(project, layer, id)
+                                    pickFor = null
+                                    if (fromWidget) finish()
+                                }
+                            },
+                            onCreated = { id ->
+                                // A new note made while choosing goes straight onto the widget.
+                                val (project, layer) = picking ?: return@NotesListScreen
+                                shownNote = id
+                                lifecycleScope.launch { notes.show(project, layer, id) }
+                                pickFor = null
+                            },
+                        )
+                        openProject == null -> {
                             val live by remember { device.stream() }.collectAsState(initial = device.snapshot() as DataSnapshot)
                             CompositionLocalProvider(LocalDataSnapshot provides live) {
-                                GalleryScreen(library, onOpen = { openProject = it }, onPin = { id -> dev.widgetmaker.app.widget.HomeScreenControl(this@MainActivity, id).pinWidget() })
+                                GalleryScreen(
+                                    library, onOpen = { openProject = it },
+                                    onPin = { id -> dev.widgetmaker.app.widget.HomeScreenControl(this@MainActivity, id).pinWidget() },
+                                    onNotes = { notesOpen = true },
+                                )
                             }
                         }
                         else -> {
+                            val id = openProject ?: return@StudioTheme
                             val vm: EditorViewModel = viewModel(
                                 key = "editor-$id",
                                 factory = viewModelFactory {
@@ -96,6 +154,20 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_PROJECT)?.let { openProject = it }
         rememberWidgetBounds(intent)
+        readNoteExtras(intent)
+    }
+
+    private fun readNoteExtras(intent: Intent) {
+        val note = intent.getStringExtra(EXTRA_NOTE)
+        val project = intent.getStringExtra(EXTRA_PICK_PROJECT)
+        val layer = intent.getStringExtra(EXTRA_PICK_LAYER)
+        if (note == null && (project == null || layer == null)) return
+        fromWidget = true
+        notesOpen = false
+        openNote = note
+        shownNote = note
+        widgetSlot = if (project != null && layer != null) project to layer else null
+        pickFor = if (note == null) widgetSlot else null
     }
 
     /** A tap on a widget tells us where it sits on screen; frosted glass needs that to line up. */
@@ -117,5 +189,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PROJECT = "project"
         const val EXTRA_WIDGET = "widget"
+        const val EXTRA_NOTE = "note"
+        const val EXTRA_PICK_PROJECT = "pick_project"
+        const val EXTRA_PICK_LAYER = "pick_layer"
     }
 }

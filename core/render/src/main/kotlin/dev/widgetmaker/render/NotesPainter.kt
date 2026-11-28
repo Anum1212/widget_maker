@@ -34,11 +34,25 @@ class NotesPainter(private val assets: RenderAssets) {
     /** One laid-out line of a note. [height] includes the gap below it. */
     class Row(val index: Int, val kind: LineKind, val checked: Boolean, val number: Int, val indent: Float, val layout: StaticLayout, val height: Float)
 
+    /**
+     * Finds a notebook note by id. Layers that show one draw its current text, so the editor,
+     * the gallery and the home screen all agree. The app sets this once at startup.
+     */
+    var lookup: (String) -> dev.widgetmaker.model.Note? = { notebook(it) }
+
+    companion object {
+        /** The app's notebook, shared by every renderer. */
+        @Volatile var notebook: (String) -> dev.widgetmaker.model.Note? = { null }
+    }
+
+    /** What [l] shows right now. */
+    fun docOf(l: Layer.Notes): dev.widgetmaker.model.NoteDoc = l.noteId?.let(lookup)?.shown() ?: l.doc
+
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val mark = Paint(Paint.ANTI_ALIAS_FLAG)
 
     fun rows(l: Layer.Notes, width: Float): List<Row> {
-        val doc = l.doc
+        val doc = docOf(l)
         val texts = doc.lineTexts()
         var number = 0
         return texts.indices.map { i ->

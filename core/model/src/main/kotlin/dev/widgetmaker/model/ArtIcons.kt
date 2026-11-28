@@ -308,11 +308,12 @@ fun Layer.iconStyle(): IconStyle? = when (this) {
  * A 64×64 weather picture that follows the sky (and day or night), in [style]. Every sky has
  * its own illustration; rules show only the one that matches.
  */
-fun weatherArt(style: IconStyle = IconStyle.Flat): Layer.Group {
-    val skyRef = DataRef.Weather(WeatherField.Sky)
+fun weatherArt(style: IconStyle = IconStyle.Flat, forecastDay: Int = 0): Layer.Group {
+    val skyRef = DataRef.Weather(WeatherField.Sky, day = forecastDay)
     val dayRef = DataRef.Sun(SunField.IsDay)
     fun sky(s: Sky) = Condition.Compare(skyRef, CompareOp.Equals, Operand.Text(s.name))
-    val day = Condition.Compare(dayRef, CompareOp.Equals, Operand.Bool(true))
+    // Forecast days show the daytime picture.
+    val day = if (forecastDay > 0) Condition.AllOf(emptyList()) else Condition.Compare(dayRef, CompareOp.Equals, Operand.Bool(true))
     val night = Condition.Not(day)
     fun art(name: String, key: String, cond: Condition) = Layer.Icon(
         id = newId(), name = name, frame = dev.widgetmaker.model.geometry.Frame(0f, 0f, 64f, 64f), icon = key, style = style,

@@ -29,7 +29,12 @@ sealed interface DataRef {
     data class Battery(val field: BatteryField = BatteryField.Percent) : DataRef
 
     @Serializable @SerialName("weather")
-    data class Weather(val field: WeatherField = WeatherField.Temperature, val unit: TempUnit = TempUnit.Celsius) : DataRef
+    data class Weather(
+        val field: WeatherField = WeatherField.Temperature,
+        val unit: TempUnit = TempUnit.Celsius,
+        /** 0 is today (now); 1 tomorrow and so on, from the forecast. */
+        val day: Int = 0,
+    ) : DataRef
 
     @Serializable @SerialName("media")
     data class NowPlaying(val field: MediaField = MediaField.Title) : DataRef
@@ -167,6 +172,12 @@ object DataFormat {
         pattern.startsWith("2k:") -> "2K" + dateTime(t, pattern.removePrefix("2k:"))
         // One letter per line, for text that runs down the side.
         pattern.startsWith("stack:") -> dateTime(t, pattern.removePrefix("stack:")).toList().joinToString("\n")
+        // "next:2:EEE" → the weekday two days from now, for forecast labels.
+        pattern.startsWith("next:") -> {
+            val rest = pattern.removePrefix("next:")
+            val n = rest.substringBefore(':').toLongOrNull() ?: 0L
+            dateTime(t.plusDays(n), rest.substringAfter(':'))
+        }
         pattern.startsWith("digit:") -> {
             val base = pattern.removePrefix("digit:").substringBeforeLast(':')
             val index = pattern.substringAfterLast(':').toIntOrNull() ?: 0
@@ -234,9 +245,9 @@ object SampleData : DataSnapshot {
             BatteryField.Charging -> DataValue("Charging", bool = true)
         }
         is DataRef.Weather -> when (ref.field) {
-            WeatherField.Temperature -> DataFormat.temperature(24.0, ref.unit)
-            WeatherField.Condition -> DataValue("Sunny")
-            WeatherField.Sky -> DataValue(Sky.Clear.name)
+            WeatherField.Temperature -> DataFormat.temperature(24.0 - ref.day * 2, ref.unit)
+            WeatherField.Condition -> DataValue(listOf("Sunny", "Partly cloudy", "Cloudy", "Rain", "Sunny")[ref.day.coerceIn(0, 4)])
+            WeatherField.Sky -> DataValue(listOf(Sky.Clear, Sky.PartlyCloudy, Sky.Cloudy, Sky.Rain, Sky.Clear)[ref.day.coerceIn(0, 4)].name)
             WeatherField.City -> DataValue("Alicante")
             WeatherField.High -> DataFormat.temperature(27.0, ref.unit)
             WeatherField.Low -> DataFormat.temperature(16.0, ref.unit)
