@@ -28,7 +28,6 @@ object Combos {
     private fun media(field: MediaField) = TextSegment.Chip(DataRef.NowPlaying(field))
     private fun alarm(field: AlarmField) = TextSegment.Chip(DataRef.Alarm(field))
     private val battery = TextSegment.Chip(DataRef.Battery())
-    private val steps = TextSegment.Chip(DataRef.Steps)
     private fun plain(s: String) = TextSegment.Plain(s)
 
     private fun project(name: String, cols: Int, rows: Int, vararg layers: Layer) = WidgetProject(
@@ -253,7 +252,7 @@ object Combos {
     )
 
     fun statsTrio() = project(
-        "Time, battery, steps", 4, 2,
+        "Time, battery, daylight", 4, 2,
         card(320f, 160f, solid(0xFFFFFFFF), shadow = true),
         t("Time", f(22f, 22f, 140f, 54f), 46f, 700, 0xFF111111, time("h:mm"), font = "outfit"),
         t("Date", f(24f, 76f, 140f, 18f), 13f, 500, 0xFF7A7A7A, date("EEEE, d MMM"), font = "outfit"),
@@ -262,9 +261,9 @@ object Combos {
         ring("Battery ring", f(172f, 28f, 62f, 62f), DataRef.Battery(), 100f, 6f, solid(0xFF2EC27E), 0xFFEDEDED),
         t("Battery", f(172f, 48f, 62f, 22f), 13f, 700, 0xFF111111, battery, font = "outfit", align = Alignment9.Center),
         t("Battery label", f(172f, 96f, 62f, 14f), 10f, 500, 0xFF7A7A7A, plain("Battery"), font = "outfit", align = Alignment9.Center),
-        ring("Steps ring", f(244f, 28f, 62f, 62f), DataRef.Steps, 10000f, 6f, solid(0xFFFF8A3D), 0xFFEDEDED),
-        t("Steps", f(246f, 48f, 58f, 22f), 12f, 700, 0xFF111111, steps, font = "outfit", align = Alignment9.Center),
-        t("Steps label", f(244f, 96f, 62f, 14f), 10f, 500, 0xFF7A7A7A, plain("Steps"), font = "outfit", align = Alignment9.Center),
+        ring("Daylight ring", f(244f, 28f, 62f, 62f), DataRef.Sun(SunField.DayProgress), 100f, 6f, solid(0xFFFF8A3D), 0xFFEDEDED),
+        t("Daylight left", f(248f, 48f, 54f, 22f), 11f, 700, 0xFF111111, TextSegment.Chip(DataRef.Sun(SunField.DaylightLeft)), font = "outfit", align = Alignment9.Center),
+        t("Daylight label", f(244f, 96f, 62f, 14f), 10f, 500, 0xFF7A7A7A, plain("Daylight"), font = "outfit", align = Alignment9.Center),
     )
 
     fun monthWeather() = project(
@@ -394,8 +393,8 @@ object Combos {
             t("Battery", f(31f, 182f, 72f, 22f), 15f, 700, 0xFFFFFFFF, battery, font = "plusjakartasans", align = Alignment9.Center),
             tile("Date", f(126f, 140f, 180f, 52f)),
             t("Date", f(140f, 140f, 152f, 52f), 16f, 600, 0xFFFFFFFF, date("d MMMM yyyy"), font = "plusjakartasans"),
-            tile("Steps", f(126f, 198f, 180f, 48f)),
-            t("Steps", f(140f, 198f, 152f, 48f), 15f, 600, 0xFFFFFFFF, steps, plain(" steps"), font = "plusjakartasans"),
+            tile("Sunset", f(126f, 198f, 180f, 48f)),
+            t("Sunset", f(140f, 198f, 152f, 48f), 15f, 600, 0xFFFFFFFF, plain("Sunset  "), TextSegment.Chip(DataRef.Sun(SunField.Sunset)), font = "plusjakartasans"),
             tile("Music", f(14f, 252f, 292f, 54f)),
             t("Song", f(28f, 258f, 200f, 22f), 14f, 600, 0xFFFFFFFF, media(MediaField.Title), font = "plusjakartasans"),
             t("Artist", f(28f, 280f, 200f, 18f), 11f, 500, 0xFF8B93A3, media(MediaField.Artist), font = "plusjakartasans"),
@@ -631,7 +630,7 @@ object Combos {
         Template("x_rings", "Day, month, year", "Three rings that fill through the day, month and year", 4, 2, ::timeRings, pack = "Combos", topics = setOf(Topic.Clock, Topic.Date)),
         Template("x_weather_week", "Weather and week", "Weather above the seven days", 4, 2, ::weatherWeek, pack = "Combos", topics = setOf(Topic.Weather, Topic.Date)),
         Template("x_music_clock", "Music and time", "Album art, song, controls and the time", 4, 2, ::musicClock, pack = "Combos", topics = setOf(Topic.Music, Topic.Clock)),
-        Template("x_stats", "Time, battery, steps", "Time and weather with battery and step rings", 4, 2, ::statsTrio, pack = "Combos", topics = setOf(Topic.Clock, Topic.Battery, Topic.Steps)),
+        Template("x_stats", "Time, battery, daylight", "Time and weather with battery and daylight rings", 4, 2, ::statsTrio, pack = "Combos", topics = setOf(Topic.Clock, Topic.Battery, Topic.Day)),
         Template("x_month_weather", "Month and weather", "The month with today marked, and the weather", 4, 3, ::monthWeather, pack = "Combos", topics = setOf(Topic.Date, Topic.Weather)),
         Template("x_sun_moon", "Sun and moon", "The sun's arc and tonight's moon", 4, 2, ::sunMoon, pack = "Combos", topics = setOf(Topic.Day)),
         Template("x_notes_date", "Date and list", "The date over a checklist you tick on the home screen", 4, 3, ::notesDate, pack = "Combos", topics = setOf(Topic.Notes, Topic.Date)),
@@ -642,7 +641,7 @@ object Combos {
         Template("x_three", "Top three", "The time and your three things for today", 4, 2, ::focusThree, pack = "Combos", topics = setOf(Topic.Notes, Topic.Clock)),
         Template("x_weather_full", "Weather in full", "Temperature, city, high and low, sunrise and sunset", 4, 2, ::weatherDetail, pack = "Combos", topics = setOf(Topic.Weather, Topic.Day)),
         Template("x_day_card", "Day card", "The day, a bar for the month and the week's dots", 2, 2, ::dayCard, pack = "Combos", topics = setOf(Topic.Date)),
-        Template("x_bento", "Bento six", "Time, weather, battery, date, steps and music", 4, 4, ::bentoSix, pack = "Combos", topics = setOf(Topic.Clock, Topic.Weather, Topic.Battery, Topic.Steps, Topic.Music)),
+        Template("x_bento", "Bento six", "Time, weather, battery, date, sunset and music", 4, 4, ::bentoSix, pack = "Combos", topics = setOf(Topic.Clock, Topic.Weather, Topic.Battery, Topic.Day, Topic.Music)),
         Template("x_status", "Status", "Wi-Fi, Bluetooth, Do Not Disturb, battery and time", 4, 1, ::statusBar, pack = "Combos", topics = setOf(Topic.Battery, Topic.Clock)),
         Template("x_hours", "Hours of the day", "Time with a bar through the day's 24 hours", 4, 2, ::hoursBar, pack = "Combos", topics = setOf(Topic.Clock, Topic.Day)),
         Template("x_cal_strip", "Calendar strip", "Today's date, next event and the week", 4, 2, ::calendarStrip, pack = "Combos", topics = setOf(Topic.Date, Topic.Calendar)),

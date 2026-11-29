@@ -72,16 +72,16 @@ object Violet {
         text("Label", Frame(40f, 90f, 80f, 16f), 11f, 500, muted, plain("Battery"), align = Alignment9.Center),
     )
 
-    fun steps() = project(
-        "Violet steps", 2, 2,
+    fun daylight() = project(
+        "Violet day left", 2, 2,
         card(160f, 160f, 1f, 0f),
-        text("Label", Frame(20f, 20f, 120f, 18f), 13f, 500, muted, plain("Steps today")),
-        text("Steps", Frame(18f, 42f, 124f, 46f), 38f, 600, ink, chip(DataRef.Steps)),
+        text("Label", Frame(20f, 20f, 120f, 18f), 13f, 500, muted, plain("Daylight")),
+        text("Left", Frame(18f, 42f, 124f, 46f), 30f, 600, ink, chip(DataRef.Sun(SunField.DaylightLeft))),
         Layer.Progress(
-            id = newId(), name = "Goal bar", frame = Frame(20f, 104f, 120f, 8f), source = DataRef.Steps, min = 0f, max = 10000f,
+            id = newId(), name = "Day bar", frame = Frame(20f, 104f, 120f, 8f), source = DataRef.Sun(SunField.DayProgress), min = 0f, max = 100f,
             fill = Fill.Linear(listOf(ColorStop(0f, deep), ColorStop(1f, lilac)), 0f), track = track,
         ),
-        text("Goal", Frame(20f, 118f, 120f, 18f), 12f, 500, lilac, plain("of 10,000")),
+        text("Sunset", Frame(20f, 118f, 120f, 18f), 12f, 500, lilac, plain("Sunset "), chip(DataRef.Sun(SunField.Sunset))),
     )
 
     fun weather() = project(
@@ -152,7 +152,7 @@ object Violet {
         Template("v_strip", "Violet strip", "Time, date and weather in one line", 4, 1, ::strip, pack = "Violet", topics = setOf(Topic.Clock, Topic.Date, Topic.Weather)),
         Template("v_date", "Violet date", "The day, large, with the weekday and month", 2, 2, ::date, pack = "Violet", topics = setOf(Topic.Date)),
         Template("v_battery", "Violet battery", "Charge as a violet ring", 2, 2, ::battery, pack = "Violet", topics = setOf(Topic.Battery)),
-        Template("v_steps", "Violet steps", "Steps today with a bar to 10,000", 2, 2, ::steps, pack = "Violet", topics = setOf(Topic.Steps)),
+        Template("v_dayleft", "Violet day left", "Daylight left, with a bar across the day and the sunset time", 2, 2, ::daylight, pack = "Violet", topics = setOf(Topic.Day)),
         Template("v_sun", "Violet daylight", "The sun's arc from sunrise to sunset", 4, 2, ::sun, pack = "Violet", topics = setOf(Topic.Day)),
     )
 }

@@ -27,6 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -117,15 +122,54 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
     val scrolled by remember {
         androidx.compose.runtime.derivedStateOf { grids[pager.currentPage].let { it.firstVisibleItemIndex > 0 || it.firstVisibleItemScrollOffset > 48 } }
     }
-    val newColors = androidx.compose.material3.ButtonDefaults.buttonColors(
-        containerColor = NewWidgetBlue, contentColor = Color.White,
-    )
+    // Search: null while browsing by tab, else the words typed so far.
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(enabled = query != null) { query = null }
+    // What each design shows, by the topic tab names, so "weather" finds every weather design.
+    val topicWords = remember {
+        GalleryTab.entries.mapNotNull { tab -> tab.topic?.let { tab.label to SmartCompose.designsFor(it).map { t -> t.key }.toSet() } }
+    }
+    fun Template.matches(words: List<String>): Boolean {
+        val text = buildString {
+            append(title).append(' ').append(description).append(' ').append(pack).append(' ')
+            append("${gridColumns}x$gridRows ${gridColumns}×$gridRows ")
+            topicWords.forEach { (label, keys) -> if (key in keys) append(label).append(' ') }
+        }.lowercase()
+        return words.all { it in text }
+    }
+
+    /** One card per ready-made design: tap to edit a copy, or add it to the home screen. */
+    fun androidx.compose.foundation.lazy.grid.LazyGridScope.designCards(list: List<Template>) =
+        items(list, key = { "t-${it.key}" }) { t ->
+            DesignCard(
+                t, previews.getValue(t.key),
+                onEdit = { scope.launch { onOpen(library.create(t.build(), fromTemplate = true)) } },
+                onPin = {
+                    scope.launch {
+                        val id = library.create(t.build(), fromTemplate = true)
+                        onPin(id)
+                        snackbar.showSnackbar("“${t.title}” is in Mine while it is on your home screen.")
+                    }
+                },
+            )
+        }
+
+    fun androidx.compose.foundation.lazy.grid.LazyGridScope.projectCards(list: List<ProjectSummary>) =
+        items(list, key = { it.id }) { p ->
+            ProjectCard(
+                p, library, onOpen = { onOpen(p.id) }, onPin = { onPin(p.id) },
+                onExport = { exporting = p; exporter.launch("${p.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "widget" }}.widget.zip") },
+            )
+        }
 
     // A plain Box doesn't set a text color, so give the screen the theme's one (white in dark mode).
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).height(56.dp)) {
+            val q = query
+            if (q != null) {
+                SearchBar(q, onChange = { query = it }, onClose = { query = null })
+            } else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).height(56.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("Widget Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Your widgets", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -142,6 +186,9 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                             colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = NewWidgetBlue, contentColor = Color.White),
                         ) { Icon(Icons.Rounded.Add, "New widget") }
                         Spacer(Modifier.size(4.dp))
+                        IconButton(onClick = { query = "" }, modifier = Modifier.size(40.dp)) {
+                            Icon(androidx.compose.material.icons.Icons.Rounded.Search, "Search")
+                        }
                         IconButton(onClick = onNotes, modifier = Modifier.size(40.dp)) {
                             Icon(androidx.compose.material.icons.Icons.Rounded.Edit, "Notes")
                         }
@@ -151,6 +198,29 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                     }
                 }
             }
+            if (q != null) {
+                val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+                val mine = projects.orEmpty().filter { (it.edited || it.placed > 0) && words.isNotEmpty() && words.all { w -> w in it.name.lowercase() } }
+                val found = if (words.isEmpty()) emptyList() else Templates.gallery.filter { it.matches(words) }
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(160.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f).navigationBarsPadding(),
+                ) {
+                    val note = when {
+                        words.isEmpty() -> "Search by name, by what it shows (weather, battery, notes) or by size, like 2x2."
+                        mine.isEmpty() && found.isEmpty() -> "Nothing matches “${q.trim()}”. Try fewer words."
+                        else -> null
+                    }
+                    if (note != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp))
+                    }
+                    projectCards(mine)
+                    designCards(found)
+                }
+            } else {
             // The tabs stay put while the page under them scrolls.
             androidx.compose.material3.ScrollableTabRow(
                 selectedTabIndex = pager.currentPage, edgePadding = 16.dp,
@@ -178,12 +248,7 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                     // placed are still just those designs, so they stay out.
                     val mine = projects.orEmpty().filter { it.edited || it.placed > 0 }.sortedByDescending { it.placed > 0 }
                     if (tab == GalleryTab.Mine) {
-                        items(mine, key = { it.id }) { p ->
-                            ProjectCard(
-                                p, library, onOpen = { onOpen(p.id) }, onPin = { onPin(p.id) },
-                                onExport = { exporting = p; exporter.launch("${p.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "widget" }}.widget.zip") },
-                            )
-                        }
+                        projectCards(mine)
                         if (tab == GalleryTab.Mine && projects != null && mine.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 Text(
@@ -195,25 +260,14 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                     }
                     if (tab != GalleryTab.Mine) {
                         val shown = tab.pack?.let { p -> Templates.gallery.filter { it.pack == p } } ?: tab.topic?.let { SmartCompose.designsFor(it) } ?: Templates.gallery
-                        items(shown, key = { "t-${it.key}" }) { t ->
-                            DesignCard(
-                                t, previews.getValue(t.key),
-                                onEdit = { scope.launch { onOpen(library.create(t.build(), fromTemplate = true)) } },
-                                onPin = {
-                                    scope.launch {
-                                        val id = library.create(t.build(), fromTemplate = true)
-                                        onPin(id)
-                                        snackbar.showSnackbar("“${t.title}” is in Mine while it is on your home screen.")
-                                    }
-                                },
-                            )
-                        }
+                        designCards(shown)
                     }
                 }
             }
+            }
         }
         androidx.compose.animation.AnimatedVisibility(
-            visible = scrolled,
+            visible = scrolled && query == null,
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(),
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(),
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
@@ -225,6 +279,7 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                 ) { Icon(androidx.compose.material.icons.Icons.Rounded.Menu, "Menu") }
                 androidx.compose.material3.DropdownMenu(menu, onDismissRequest = { menu = false }) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text("New widget") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { menu = false; templatesOpen = true })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Search") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Search, null) }, onClick = { menu = false; query = "" })
                     androidx.compose.material3.DropdownMenuItem(text = { Text("Notes") }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Edit, null) }, onClick = { menu = false; onNotes() })
                     androidx.compose.material3.DropdownMenuItem(text = { Text("Import") }, leadingIcon = { Icon(Icons.Rounded.FileOpen, null) }, onClick = { menu = false; importZip() })
                 }
@@ -355,7 +410,7 @@ enum class GalleryTab(val label: String, val topic: Topic?, val pack: String? = 
     All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"), Glass("Glass", null, "Glass"),
     Clock("Clock", Topic.Clock), Date("Date", Topic.Date), Weather("Weather", Topic.Weather), Sun("Sun & moon", Topic.Day),
     Notes("Notes", Topic.Notes), Calendar("Calendar", Topic.Calendar), Battery("Battery", Topic.Battery),
-    Music("Music", Topic.Music), Health("Health", Topic.Steps),
+    Music("Music", Topic.Music),
 }
 
 private val Tabs = GalleryTab.entries
@@ -383,5 +438,28 @@ private fun DesignCard(t: Template, preview: WidgetProject, onEdit: () -> Unit, 
                 }
             }
         }
+    }
+}
+
+/** The header while searching: back, the search field (focused straight away) and clear. */
+@Composable
+private fun SearchBar(text: String, onChange: (String) -> Unit, onClose: () -> Unit) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).height(56.dp)) {
+        IconButton(onClick = onClose) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, "Close search") }
+        androidx.compose.material3.TextField(
+            value = text, onValueChange = onChange, singleLine = true,
+            placeholder = { Text("Search widgets") },
+            trailingIcon = if (text.isNotEmpty()) ({ IconButton(onClick = { onChange("") }) { Icon(androidx.compose.material.icons.Icons.Rounded.Close, "Clear") } }) else null,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
+            shape = androidx.compose.foundation.shape.CircleShape,
+            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            ),
+            modifier = Modifier.weight(1f).focusRequester(focus),
+        )
     }
 }

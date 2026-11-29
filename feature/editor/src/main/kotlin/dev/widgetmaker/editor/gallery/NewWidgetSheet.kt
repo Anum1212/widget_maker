@@ -121,7 +121,7 @@ private fun ComposePage(start: List<Topic>, onBack: () -> Unit, onBlank: () -> U
 
         Section("Topics (1–${SmartCompose.MAX_TOPICS})")
         FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Topic.entries.forEach { t ->
+            Topic.entries.filter { it != Topic.Steps }.forEach { t ->
                 val on = t in topics
                 FilterChip(
                     selected = on,

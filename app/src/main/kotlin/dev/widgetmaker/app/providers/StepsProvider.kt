@@ -12,7 +12,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
@@ -80,5 +80,6 @@ class StepsProvider(private val context: Context) {
 
     /** A fresh reading for a widget redraw. The step counter reports its current value as soon as it's registered. */
     suspend fun readOnce(timeoutMs: Long = 1500): Int? =
-        withTimeoutOrNull(timeoutMs) { flow().first { it != null } } ?: cached()
+        // The flow simply ends on phones without a step sensor or permission, so there may be no reading at all.
+        withTimeoutOrNull(timeoutMs) { flow().firstOrNull { it != null } } ?: cached()
 }

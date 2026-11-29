@@ -13,6 +13,7 @@ import dev.widgetmaker.model.Asset
 import dev.widgetmaker.model.AssetKind
 import dev.widgetmaker.model.Bundle
 import dev.widgetmaker.model.Templates
+import dev.widgetmaker.model.NoSteps
 import dev.widgetmaker.model.WidgetProject
 import dev.widgetmaker.model.newId
 import dev.widgetmaker.model.serialization.WidgetJson
@@ -75,6 +76,17 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
                     }
                     prefs.edit().putString(KEY_DEFAULT, built.first().id).apply()
                     built.forEach(::markPristine)
+                }
+                if (!prefs.getBoolean(KEY_NO_STEPS, false)) {
+                    // Once: saved designs that still show steps show daylight instead (see NoSteps).
+                    for (row in dao.allProjects()) {
+                        val p = loadFile(row.id) ?: continue
+                        val fixed = NoSteps.fix(p)
+                        if (fixed === p) continue
+                        writeFile(fixed)
+                        if (pristine.contains(PRISTINE + p.id)) markPristine(fixed)
+                    }
+                    prefs.edit().putBoolean(KEY_NO_STEPS, true).apply()
                 }
                 if (!prefs.getBoolean(KEY_PRISTINE_CHECKED, false)) {
                     findPristine()
@@ -334,6 +346,7 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
         private const val TAG = "ProjectLibrary"
         private const val KEY_DEFAULT = "default_project"
         private const val KEY_PRISTINE_CHECKED = "pristine_checked"
+        private const val KEY_NO_STEPS = "no_steps"
         private const val PRISTINE = "p_"
         private const val KEY_PIN = "pin_project"
         private const val KEY_PIN_AT = "pin_at"

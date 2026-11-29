@@ -80,6 +80,8 @@ class MainActivity : ComponentActivity() {
                     val noteId = openNote
                     val picking = pickFor
                     val slot = widgetSlot
+                    // Keeps the gallery's tab and scroll place while the editor or notes are open.
+                    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     when {
                         noteId != null -> NoteEditScreen(
                             notes, noteId,
@@ -116,12 +118,24 @@ class MainActivity : ComponentActivity() {
                         )
                         openProject == null -> {
                             val live by remember { device.stream() }.collectAsState(initial = device.snapshot() as DataSnapshot)
-                            CompositionLocalProvider(LocalDataSnapshot provides live) {
-                                GalleryScreen(
-                                    library, onOpen = { openProject = it },
-                                    onPin = { id -> dev.widgetmaker.app.widget.HomeScreenControl(this@MainActivity, id).pinWidget() },
-                                    onNotes = { notesOpen = true },
-                                )
+                            // Back once warns; back again within two seconds leaves the app.
+                            var lastBack by remember { mutableStateOf(0L) }
+                            androidx.activity.compose.BackHandler {
+                                val now = System.currentTimeMillis()
+                                if (now - lastBack < 2000) finish()
+                                else {
+                                    lastBack = now
+                                    android.widget.Toast.makeText(this@MainActivity, "Press back again to leave", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            saved.SaveableStateProvider("gallery") {
+                                CompositionLocalProvider(LocalDataSnapshot provides live) {
+                                    GalleryScreen(
+                                        library, onOpen = { openProject = it },
+                                        onPin = { id -> dev.widgetmaker.app.widget.HomeScreenControl(this@MainActivity, id).pinWidget() },
+                                        onNotes = { notesOpen = true },
+                                    )
+                                }
                             }
                         }
                         else -> {
