@@ -52,6 +52,7 @@ class HomeScreenControl(private val context: Context, private val projectId: Str
     override fun pinWidget(): Boolean {
         val mgr = AppWidgetManager.getInstance(context)
         if (!mgr.isRequestPinAppWidgetSupported) return false
+        ProjectLibraryImpl.get(context).expectPin(projectId, WidgetUpdater.widgetIds(context))
         // Must be mutable: the launcher adds EXTRA_APPWIDGET_ID to it. The intent is explicit, so that's safe.
         val callback = PendingIntent.getBroadcast(
             context, projectId.hashCode(),

@@ -124,12 +124,37 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
     /** The design a placed widget shows: its binding, else the default design. */
     suspend fun projectForWidget(widgetId: Int): WidgetProject? = withContext(Dispatchers.IO) {
         ensureReady()
-        dao.binding(widgetId)?.projectId?.let(::loadFile) ?: defaultId(dao.allProjects())?.let(::loadFile)
+        (dao.binding(widgetId)?.projectId ?: claimPin(widgetId))?.let(::loadFile) ?: defaultId(dao.allProjects())?.let(::loadFile)
+    }
+
+    // ---- Adding a widget from the app ----------------------------------------------------------
+
+    /**
+     * Remembers that [projectId] is being added to the home screen. Some launchers (Samsung's among
+     * them) open the design picker or draw the widget before telling us which widget it became, so
+     * the first new widget to appear in the next few minutes is taken to be this one.
+     */
+    fun expectPin(projectId: String, existing: IntArray) {
+        prefs.edit().putString(KEY_PIN, projectId).putLong(KEY_PIN_AT, System.currentTimeMillis())
+            .putString(KEY_PIN_KNOWN, existing.joinToString(",")).apply()
+    }
+
+    fun clearPin() = prefs.edit().remove(KEY_PIN).apply()
+
+    /** Binds [widgetId] to the design being added, when it is that new widget. */
+    suspend fun claimPin(widgetId: Int): String? {
+        val projectId = prefs.getString(KEY_PIN, null) ?: return null
+        if (System.currentTimeMillis() - prefs.getLong(KEY_PIN_AT, 0) > 5 * 60_000L) { clearPin(); return null }
+        val known = prefs.getString(KEY_PIN_KNOWN, "").orEmpty().split(",").mapNotNull { it.toIntOrNull() }
+        if (widgetId in known || dao.binding(widgetId) != null) return null
+        clearPin()
+        bind(widgetId, projectId)
+        return projectId
     }
 
     suspend fun bind(widgetId: Int, projectId: String) = dao.bind(WidgetBinding(widgetId, projectId))
     suspend fun unbind(widgetId: Int) = dao.unbind(widgetId)
-    suspend fun boundProjectId(widgetId: Int): String? = dao.binding(widgetId)?.projectId ?: defaultId(dao.allProjects())
+    suspend fun boundProjectId(widgetId: Int): String? = dao.binding(widgetId)?.projectId ?: claimPin(widgetId) ?: defaultId(dao.allProjects())
 
     /** Every design shown on the home screen right now (for refresh planning). */
     suspend fun placedProjects(): List<WidgetProject> {
@@ -310,6 +335,9 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
         private const val KEY_DEFAULT = "default_project"
         private const val KEY_PRISTINE_CHECKED = "pristine_checked"
         private const val PRISTINE = "p_"
+        private const val KEY_PIN = "pin_project"
+        private const val KEY_PIN_AT = "pin_at"
+        private const val KEY_PIN_KNOWN = "pin_known"
         @Volatile private var instance: ProjectLibraryImpl? = null
         fun get(context: Context): ProjectLibraryImpl = instance ?: synchronized(this) {
             instance ?: ProjectLibraryImpl(context.applicationContext).also { instance = it }

@@ -55,6 +55,7 @@ class StudioWidgetProvider : AppWidgetProvider() {
                 if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
                 async {
                     ProjectLibraryImpl.get(context).bind(id, projectId)
+                    ProjectLibraryImpl.get(context).clearPin()
                     WidgetUpdater.update(context, intArrayOf(id), force = true)
                     RefreshScheduler.schedule(context)
                 }

@@ -82,8 +82,10 @@ class WidgetConfigureActivity : ComponentActivity() {
                 var selected by remember { mutableStateOf<String?>(null) }
                 var mode by remember { mutableStateOf(WidgetSettings.scaleMode(this, id)) }
                 LaunchedEffect(Unit) {
-                    designs = library.summaries().mapNotNull { library.load(it.id) }
-                    selected = library.boundProjectId(id) ?: designs.firstOrNull()?.id
+                    val all = library.summaries().mapNotNull { library.load(it.id) }
+                    // The design this widget was added with, when it came from the app, else the default.
+                    selected = library.boundProjectId(id) ?: all.firstOrNull()?.id
+                    designs = all.sortedByDescending { it.id == selected }
                 }
                 val project = designs.firstOrNull { it.id == selected }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
