@@ -135,5 +135,18 @@ internal object LiquidGlass {
                 t(114f, 124f, 30f, 22f, 14f, Tmp, wt = 600, al = R),
             )
         },
+        lg("serif_date", "Glass serif date", 2, 2, Date) {
+            card(160f, 160f, 34f) + listOf(
+                t(20f, 22f, 120f, 16f, 11f, D("MMMM"), wt = 500, col = SOFT, sp = 0.12f).let { it.copy(style = it.style.copy(case = TextCase.Upper)) },
+                t(16f, 36f, 128f, 84f, 80f, D("d"), wt = 400, font = "dmserifdisplay"),
+                t(20f, 122f, 120f, 16f, 11f, D("EEEE"), wt = 500, col = SOFT, sp = 0.12f).let { it.copy(style = it.style.copy(case = TextCase.Upper)) },
+            )
+        },
+        lg("serif_time", "Glass serif time", 2, 2, Clock) {
+            card(160f, 160f, 34f) + listOf(
+                t(16f, 18f, 128f, 64f, 62f, T("hh"), wt = 400, font = "dmserifdisplay"),
+                t(16f, 78f, 128f, 64f, 62f, T("mm"), wt = 400, font = "dmserifdisplay"),
+            )
+        },
     )
 }
