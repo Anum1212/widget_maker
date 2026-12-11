@@ -80,14 +80,13 @@ internal object Neon {
         },
 
         // ---- Lime -------------------------------------------------------------------------------
-        ne("lime_bento", "Lime bento", 4, 2, Clock, Date, Battery) {
+        ne("lime_bento", "Lime bento", 4, 2, Clock, Date, Weather, Battery) {
             val base = lin(0xFF20230D, OLIVE, 90f)
             val edge = sk(1.5f, 0xFF30340F)
             listOf(
                 pill(6f, 6f, 152f, 70f, base, edge),
-            ) + listOf(0f to 0f, 1f to 0f, 2f to 0f, 3f to -1f, 3f to 1f, 4f to 0f).map { (i, j) ->
-                o(36f + i * 18f, 33f + j * 16f, 16f, 16f, s(LIME), name = "Dot")
-            } + listOf(
+                sky(42f, 23f, 36f, 36f, tint = LIME),
+                t(82f, 6f, 70f, 70f, 34f, Tmp, wt = 700, font = "outfit", col = LIME, al = L),
                 shape(166f, 6f, 66f, 70f, ShapeSpec.Squircle(), lin(LIME, 0xFF4A560A, 90f), sk(2.5f, LIME), glow(LIME, 16f), name = "Date"),
                 t(166f, 6f, 66f, 70f, 28f, D("dd"), wt = 600, font = "outfit", col = OLIVE),
                 pill(240f, 6f, 74f, 70f, base, edge),
