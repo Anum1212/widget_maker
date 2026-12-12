@@ -73,6 +73,9 @@ import dev.widgetmaker.editor.ProjectLibrary
 import dev.widgetmaker.editor.ProjectSummary
 import dev.widgetmaker.model.SmartCompose
 import dev.widgetmaker.model.Template
+import dev.widgetmaker.model.Gauge
+import dev.widgetmaker.model.GaugeSource
+import androidx.compose.foundation.clickable
 import dev.widgetmaker.model.Templates
 import dev.widgetmaker.model.Topic
 import dev.widgetmaker.model.WidgetProject
@@ -97,6 +100,13 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
     val previews = remember { Templates.gallery.associate { it.key to it.build() } }
     var sizing by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf<ProjectSummary?>(null) }
+    // A gauge waiting for "what should it show?": the design, and whether it goes to the home screen.
+    var gaugeFor by remember { mutableStateOf<Pair<Template, Boolean>?>(null) }
+    fun addToHome(t: Template, p: WidgetProject) = scope.launch {
+        val id = library.create(p, fromTemplate = true)
+        onPin(id)
+        snackbar.showSnackbar("“${t.title}” is in Mine while it is on your home screen.")
+    }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
@@ -143,14 +153,9 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
         items(list, key = { "t-${it.key}" }) { t ->
             DesignCard(
                 t, previews.getValue(t.key),
-                onEdit = { scope.launch { onOpen(library.create(t.build(), fromTemplate = true)) } },
-                onPin = {
-                    scope.launch {
-                        val id = library.create(t.build(), fromTemplate = true)
-                        onPin(id)
-                        snackbar.showSnackbar("“${t.title}” is in Mine while it is on your home screen.")
-                    }
-                },
+                // A gauge first asks what it should show.
+                onEdit = { if (Gauge.isGauge(t)) gaugeFor = t to false else scope.launch { onOpen(library.create(t.build(), fromTemplate = true)) } },
+                onPin = { if (Gauge.isGauge(t)) gaugeFor = t to true else addToHome(t, t.build()) },
             )
         }
 
@@ -291,6 +296,14 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
 
     WeatherSetup()
 
+    gaugeFor?.let { (t, pin) ->
+        GaugeSourceDialog(onDismiss = { gaugeFor = null }) { to ->
+            gaugeFor = null
+            val p = Gauge.retarget(t.build(), GaugeSource.Battery, to)
+            if (pin) addToHome(t, p) else scope.launch { onOpen(library.create(p, fromTemplate = true)) }
+        }
+    }
+
     if (templatesOpen) {
         NewWidgetSheet(onDismiss = { templatesOpen = false }, onBlank = { templatesOpen = false; sizing = true }) { p ->
             templatesOpen = false
@@ -407,7 +420,7 @@ private fun ago(ms: Long): String {
 
 /** The tabs over the grid: everything, your own widgets, then one per topic. */
 enum class GalleryTab(val label: String, val topic: Topic?, val pack: String? = null) {
-    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"), Glass("Glass", null, "Glass"), Mono("Mono", null, "Mono"), Neon("Neon", null, "Neon"),
+    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"), Glass("Glass", null, "Glass"), Mono("Mono", null, "Mono"), Neon("Neon", null, "Neon"), Type("Type", null, "Type"), Phone("Phone", null, "Phone"), Daily("Daily", null, "Daily"), Gauges("Gauges", null, "Gauges"),
     Clock("Clock", Topic.Clock), Date("Date", Topic.Date), Weather("Weather", Topic.Weather), Sun("Sun & moon", Topic.Day),
     Notes("Notes", Topic.Notes), Calendar("Calendar", Topic.Calendar), Battery("Battery", Topic.Battery),
     Music("Music", Topic.Music),
@@ -462,4 +475,27 @@ private fun SearchBar(text: String, onChange: (String) -> Unit, onClose: () -> U
             modifier = Modifier.weight(1f).focusRequester(focus),
         )
     }
+}
+
+/** "What should it show?" for a gauge design: battery, RAM, storage, earbuds, phone heat or daylight. */
+@Composable
+private fun GaugeSourceDialog(onDismiss: () -> Unit, onPick: (GaugeSource) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("What should it show?") },
+        text = {
+            Column {
+                GaugeSource.entries.forEach { g ->
+                    androidx.compose.material3.ListItem(
+                        headlineContent = { Text(g.label) },
+                        supportingContent = { Text(g.hint) },
+                        modifier = Modifier.clickable { onPick(g) },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

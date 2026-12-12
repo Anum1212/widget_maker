@@ -44,7 +44,9 @@ import dev.widgetmaker.editor.LocalDataSources
 import dev.widgetmaker.editor.panels.Segmented
 import dev.widgetmaker.model.BatteryField
 import dev.widgetmaker.model.CalendarField
+import dev.widgetmaker.model.ClockPart
 import dev.widgetmaker.model.ClockParts
+import dev.widgetmaker.model.DataFormat
 import dev.widgetmaker.model.DataRef
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.MediaField
@@ -64,6 +66,9 @@ val TimeStyles: List<Pair<String, String>> = listOf(
     "h" to "Hour (12)",
     "mm" to "Minutes",
 )
+
+/** Forecast days a weather value or icon can show; the weather source fetches five. */
+val ForecastDays: List<Pair<Int, String>> = listOf(0 to "Today", 1 to "Tmrw", 2 to "+2", 3 to "+3", 4 to "+4")
 
 val DateStyles: List<String> = listOf(
     "EEE, MMM d", "EEEE", "EEEE, MMMM d", "MMM d", "d MMM yyyy",
@@ -91,16 +96,52 @@ fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> 
             }
             when (val r = current) {
                 is DataRef.Time, is DataRef.Date -> {
+                    val pattern = if (r is DataRef.Time) r.pattern else (r as DataRef.Date).pattern
+                    val zone = if (r is DataRef.Time) r.zone else (r as DataRef.Date).zone
+                    val (shiftSpec, core) = DataFormat.splitShift(pattern)
+                    val shiftN = shiftSpec.dropLast(1).removePrefix("+").toLongOrNull() ?: 0L
                     // A single part (hour, weekday, month…) offers just its own formats; combined clocks get every style.
                     val part = ClockParts.partOf(r)
+                    val unit = shiftSpec.lastOrNull() ?: when {
+                        part == ClockPart.Minute -> 'm'
+                        r is DataRef.Time -> 'h'
+                        else -> 'd'
+                    }
+                    /** [ref]'s format, moved by the same amount and in the same time zone as this chip. */
+                    fun keep(ref: DataRef, n: Long = shiftN, u: Char = unit): DataRef = when (ref) {
+                        is DataRef.Time -> ref.copy(pattern = DataFormat.withShift(ref.pattern, n, u), zone = zone)
+                        is DataRef.Date -> ref.copy(pattern = DataFormat.withShift(ref.pattern, n, u), zone = zone)
+                        else -> ref
+                    }
+                    fun withCore(p: String): DataRef = keep(if (r is DataRef.Time) DataRef.Time(p) else DataRef.Date(p))
                     if (part != null) {
                         Text("${part.label} format", style = MaterialTheme.typography.labelLarge)
-                        StyleGrid(ClockParts.formats.getValue(part).map { ClockParts.ref(part, it.pattern) to it.label }, r, data) { set(it) }
+                        StyleGrid(ClockParts.formats.getValue(part).map { keep(ClockParts.ref(part, it.pattern)) to it.label }, r, data) { set(it) }
                     } else if (r is DataRef.Time) {
-                        StyleGrid(TimeStyles.map { (p, name) -> DataRef.Time(p) to name }, r, data) { set(it) }
+                        StyleGrid(TimeStyles.map { (p, name) -> keep(DataRef.Time(p)) to name }, r, data) { set(it) }
                     } else {
-                        StyleGrid(DateStyles.map { DataRef.Date(it) to null }, r, data) { set(it) }
+                        StyleGrid(DateStyles.map { keep(DataRef.Date(it)) to null }, r, data) { set(it) }
                     }
+                    // Any pattern you like: dd/MM/yy, d.M.yyyy, HH:mm, yyyyMMdd…
+                    var custom by remember(core) { mutableStateOf(core) }
+                    OutlinedTextField(
+                        custom, { v -> custom = v; if (v.isNotBlank()) set(withCore(v)) }, Modifier.fillMaxWidth(),
+                        label = { Text("Custom format") }, singleLine = true,
+                        supportingText = { Text("dd day · MM month · yy or yyyy year · HH hour (24h) · hh hour (12h) · mm minutes · a AM/PM · EEE weekday · MMM month name. Any other mark, like / . - or a space, is kept; put words in 'quotes'.") },
+                    )
+                    // Date math: show the time some minutes, hours, days, months or years from now (or before, with a minus).
+                    Text("Move by", style = MaterialTheme.typography.labelLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton({ set(keep(r, shiftN - 1)) }) { Text("−") }
+                        var amount by remember(shiftN) { mutableStateOf(shiftN.toString()) }
+                        OutlinedTextField(
+                            amount, { v -> amount = v; v.toLongOrNull()?.let { set(keep(r, it)) } }, Modifier.weight(1f),
+                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                        FilledTonalButton({ set(keep(r, shiftN + 1)) }) { Text("+") }
+                    }
+                    Segmented(listOf('m' to "Min", 'h' to "Hours", 'd' to "Days", 'M' to "Months", 'y' to "Years"), unit) { u -> set(keep(r, shiftN, u)) }
+                    if (shiftN == 0L) Text("0 shows now. 1 day shows tomorrow, -1 yesterday; +2 hours shows the time two hours from now.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // World clocks: the same chip in another city's time.
                     ZonePicker(if (r is DataRef.Time) r.zone else (r as DataRef.Date).zone) { z ->
                         set(if (r is DataRef.Time) r.copy(zone = z) else (r as DataRef.Date).copy(zone = z))
@@ -108,7 +149,11 @@ fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> 
                 }
                 is DataRef.Battery -> Segmented(listOf(BatteryField.Percent to "Percent", BatteryField.Charging to "Charging"), r.field) { set(r.copy(field = it)) }
                 is DataRef.Weather -> {
-                    StyleGrid(WeatherField.entries.map { DataRef.Weather(it, r.unit) to DataRef.Weather(it).label }, r, data) { set(it) }
+                    StyleGrid(WeatherField.entries.map { DataRef.Weather(it, r.unit, r.day) to DataRef.Weather(it).label }, r, data) { set(it) }
+                    if (r.field != WeatherField.City) {
+                        Text("Day", style = MaterialTheme.typography.labelLarge)
+                        Segmented(ForecastDays, r.day) { set(r.copy(day = it)) }
+                    }
                     if (r.field in listOf(WeatherField.Temperature, WeatherField.High, WeatherField.Low)) {
                         Segmented(listOf(TempUnit.Celsius to "°C", TempUnit.Fahrenheit to "°F"), r.unit) { set(r.copy(unit = it)) }
                     }
@@ -124,7 +169,14 @@ fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> 
                 }
                 is DataRef.WidgetState -> Text("Changes when this widget's toggle tap action fires.", style = MaterialTheme.typography.bodyMedium)
                 DataRef.Steps -> StepsSource()
-                is DataRef.Device -> StyleGrid(dev.widgetmaker.model.DeviceField.entries.map { DataRef.Device(it) to it.label }, r, data) { set(it) }
+                is DataRef.Device -> {
+                    StyleGrid(dev.widgetmaker.model.DeviceField.entries.map { DataRef.Device(it, r.unit) to it.label }, r, data) { set(it) }
+                    if (r.field == dev.widgetmaker.model.DeviceField.PhoneTemp) {
+                        Segmented(listOf(TempUnit.Celsius to "°C", TempUnit.Fahrenheit to "°F"), r.unit) { set(r.copy(unit = it)) }
+                        Text("Android shares one temperature with apps: the battery's. It runs close to how warm the phone feels.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    DevicePermission(r.field)
+                }
                 is DataRef.Alarm -> {
                     StyleGrid(dev.widgetmaker.model.AlarmField.entries.map { DataRef.Alarm(it) to it.label }, r, data) { set(it) }
                     Text("The next alarm set in your clock app. No permission needed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -285,6 +337,29 @@ fun StepsSource() {
         { FilledTonalButton(onClick = { ask.launch(Manifest.permission.ACTIVITY_RECOGNITION) }) { Text("Allow step counting") } }
     })
 }
+
+/**
+ * The Wi-Fi name needs precise location (Android's rule, not ours) and Bluetooth devices need
+ * Nearby devices on Android 12+. Shows a button to allow it when it's missing.
+ */
+@Composable
+private fun DevicePermission(field: dev.widgetmaker.model.DeviceField) {
+    val context = LocalContext.current
+    val (perm, title, detail) = when (field) {
+        dev.widgetmaker.model.DeviceField.WifiName ->
+            Triple(Manifest.permission.ACCESS_FINE_LOCATION, "Wi-Fi network name", "Android shares the network's name only with apps allowed precise location, and only while location is on.")
+        dev.widgetmaker.model.DeviceField.BtName, dev.widgetmaker.model.DeviceField.BtBattery ->
+            if (android.os.Build.VERSION.SDK_INT >= 31) Triple(Manifest.permission.BLUETOOTH_CONNECT, "Bluetooth devices", "Shows the connected earbuds, watch or speaker and the battery it reports to Android, like in the status bar.") else return
+        else -> return
+    }
+    fun granted() = androidx.core.content.ContextCompat.checkSelfPermission(context, perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    var ok by remember { mutableStateOf(granted()) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok = granted() }
+    SourceCard(title, if (ok) detail else "Not allowed yet. $detail", ok, if (ok) null else {
+        { FilledTonalButton(onClick = { ask.launch(perm) }) { Text("Allow") } }
+    })
+}
+
 
 /** Picks a city's time for world clocks; "Here" is the phone's own time. */
 @Composable

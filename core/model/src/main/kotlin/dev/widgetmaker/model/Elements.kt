@@ -10,7 +10,7 @@ import kotlin.math.sin
 /** One piece of the time or date, as its own element. */
 enum class ClockPart(val label: String) {
     Hour("Hour"), Minute("Minutes"), Second("Seconds"), AmPm("AM / PM"),
-    Weekday("Weekday"), Day("Day"), Month("Month"), Year("Year"),
+    Weekday("Weekday"), Day("Day"), Month("Month"), Year("Year"), DayPart("Part of day"),
 }
 
 /** A format for a [ClockPart]. [pattern] goes into DataRef.Time or DataRef.Date (see DataFormat.dateTime). */
@@ -43,7 +43,7 @@ object ClockParts {
             PartFormat("e", "Number (1–7)"),
         ),
         ClockPart.Day to listOf(
-            PartFormat("d", "Number"), PartFormat("dd", "2 digits"), PartFormat("ord:d", "With suffix"),
+            PartFormat("d", "Number"), PartFormat("dd", "2 digits"), PartFormat("ord:d", "With suffix"), PartFormat("ord:s", "Suffix only"),
             PartFormat("digit:dd:0", "First digit"), PartFormat("digit:dd:1", "Second digit"),
             PartFormat("D", "Day of the year"), PartFormat("w", "Week of the year"),
         ),
@@ -52,10 +52,14 @@ object ClockParts {
             PartFormat("upper:MMMM", "Full name, capitals"), PartFormat("upper:MMM", "Short name, capitals"),
             PartFormat("M", "Number"), PartFormat("MM", "2 digits"),
         ),
-        ClockPart.Year to listOf(PartFormat("yyyy", "Full"), PartFormat("yy", "Short")),
+        ClockPart.Year to listOf(PartFormat("yyyy", "Full"), PartFormat("yy", "Short"), PartFormat("2k:yy", "2K style")),
+        ClockPart.DayPart to listOf(
+            PartFormat("daypart", "Morning … Night"), PartFormat("lower:daypart", "morning … night"), PartFormat("upper:daypart", "MORNING … NIGHT"),
+            PartFormat("daypct", "% of the day gone"),
+        ),
     )
 
-    private val timeParts = setOf(ClockPart.Hour, ClockPart.Minute, ClockPart.Second, ClockPart.AmPm)
+    private val timeParts = setOf(ClockPart.Hour, ClockPart.Minute, ClockPart.Second, ClockPart.AmPm, ClockPart.DayPart)
 
     fun ref(part: ClockPart, pattern: String = formats.getValue(part).first().pattern): DataRef =
         if (part in timeParts) DataRef.Time(pattern) else DataRef.Date(pattern)
@@ -63,8 +67,8 @@ object ClockParts {
     /** Which part a chip is, if it's a single part (null for combined formats like "EEE, MMM d"). */
     fun partOf(ref: DataRef): ClockPart? {
         val pattern = when (ref) {
-            is DataRef.Time -> ref.pattern
-            is DataRef.Date -> ref.pattern
+            is DataRef.Time -> DataFormat.splitShift(ref.pattern).second
+            is DataRef.Date -> DataFormat.splitShift(ref.pattern).second
             else -> return null
         }
         return formats.entries.firstOrNull { (_, list) -> list.any { it.pattern == pattern } }?.key
@@ -74,7 +78,7 @@ object ClockParts {
 // ---- Element library ---------------------------------------------------------------------------
 
 enum class ElementCategory(val label: String) {
-    Time("Time"), Date("Date"), Weather("Weather"), Calendar("Calendar"), Notes("Notes"), Music("Music"), System("Quick settings"), Clock("Clock face"), Glass("Glass"), Art("Art icons"), Icons("Icons"),
+    Time("Time"), Date("Date"), Weather("Weather"), Calendar("Calendar"), Notes("Notes"), Music("Music"), Phone("Phone"), System("Quick settings"), Clock("Clock face"), Glass("Glass"), Art("Art icons"), Icons("Icons"),
 }
 
 /** A ready-made piece the user drops onto the canvas. [build] makes a fresh layer at the origin. */
@@ -84,6 +88,11 @@ object Elements {
     private val white = Fill.Solid(Argb.White)
     private val red = Argb.hex(0xFFE53935)
     private val tile = Argb.hex(0xFF2A2B33)
+
+    private fun bar(name: String, f: DeviceField, color: Long) = Layer.Progress(
+        id = newId(), name = name, frame = Frame(0f, 0f, 200f, 8f), source = DataRef.Device(f),
+        fill = Fill.Solid(Argb.hex(color)), track = Fill.Solid(Argb.hex(0x33FFFFFF)),
+    )
 
     private fun text(name: String, w: Float, h: Float, size: Float, vararg segs: TextSegment, weight: Int = 700, fill: Fill = white) =
         Layer.Text(id = newId(), name = name, frame = Frame(0f, 0f, w, h), content = segs.toList(), style = TextStyleSpec(size = size, weight = weight, fill = fill, autoFit = true, minSize = 6f))
@@ -231,9 +240,29 @@ object Elements {
         add(Element("month_short", "Month (short)", ElementCategory.Date) { part(ClockPart.Month, 80f, 36f, 28f, "upper:MMM") })
         add(Element("year", "Year", ElementCategory.Date) { part(ClockPart.Year, 90f, 36f, 28f) })
         add(Element("full_date", "Full date", ElementCategory.Date) { text("Date", 240f, 32f, 22f, TextSegment.Chip(DataRef.Date("EEEE, MMMM d")), weight = 500) })
+        add(Element("day_suffix", "Day suffix (th)", ElementCategory.Date) { part(ClockPart.Day, 40f, 30f, 22f, "ord:s") })
+        add(Element("custom_date", "Custom date (dd/MM/yy)", ElementCategory.Date) { text("Custom date", 150f, 32f, 24f, TextSegment.Chip(DataRef.Date("dd/MM/yy")), weight = 500) })
+        // Date math: any date or time chip can be moved by days, hours or minutes in its chip sheet.
+        add(Element("tomorrow", "Tomorrow", ElementCategory.Date) { part(ClockPart.Weekday, 160f, 36f, 28f, "shift:+1d:EEEE") })
+        add(Element("yesterday", "Yesterday", ElementCategory.Date) { part(ClockPart.Weekday, 160f, 36f, 28f, "shift:-1d:EEEE") })
+        add(Element("hour_plus", "Hour + 1", ElementCategory.Time) { part(ClockPart.Hour, 90f, 72f, 64f, "shift:+1h:HH") })
+        add(Element("minute_plus", "Minutes + 15", ElementCategory.Time) { part(ClockPart.Minute, 90f, 72f, 64f, "shift:+15m:mm") })
+        add(Element("daypart", "Part of day", ElementCategory.Time) { part(ClockPart.DayPart, 180f, 36f, 28f) })
+        add(Element("daypct", "% of the day", ElementCategory.Time) { text("Day gone", 160f, 30f, 20f, TextSegment.Chip(ClockParts.ref(ClockPart.DayPart, "daypct")), TextSegment.Plain("% of the day"), weight = 500) })
 
         // Weather: the icon switches by itself with the sky (sun, clouds, rain, storm, snow).
         add(Element("weather_icon", "Weather icon", ElementCategory.Weather) { weatherIcon() })
+        add(Element("forecast_day", "Forecast day", ElementCategory.Weather) {
+            val art = weatherArt(IconStyle.Flat, 1).let { g -> g.copy(frame = Frame(0f, 0f, 40f, 40f), children = g.children.map { it.withBase(frame = Frame(0f, 0f, 40f, 40f)) }) }
+            Layer.Group(
+                id = newId(), name = "Forecast day", frame = Frame(0f, 0f, 60f, 100f), layout = GroupLayout.AutoColumn(spacing = 4f),
+                children = listOf(
+                    text("Day", 60f, 20f, 15f, TextSegment.Chip(DataRef.Date("shift:+1d:EEE")), weight = 600),
+                    art,
+                    text("High", 60f, 22f, 17f, TextSegment.Chip(DataRef.Weather(WeatherField.High, day = 1)), weight = 600),
+                ),
+            )
+        })
         add(Element("sun", "Sun", ElementCategory.Weather) { sun(56f) })
         add(Element("temp", "Temperature", ElementCategory.Weather) { text("Temperature", 90f, 56f, 48f, TextSegment.Chip(DataRef.Weather(WeatherField.Temperature))) })
         add(Element("sky_words", "Conditions", ElementCategory.Weather) { text("Conditions", 160f, 32f, 24f, TextSegment.Chip(DataRef.Weather(WeatherField.Condition))) })
@@ -313,6 +342,32 @@ object Elements {
         add(Element("sunset", "Sunset", ElementCategory.Weather) { text("Sunset", 120f, 32f, 22f, TextSegment.Chip(DataRef.Sun(SunField.Sunset))) })
         add(Element("alarm", "Next alarm", ElementCategory.Time) { text("Alarm", 140f, 32f, 22f, TextSegment.Chip(DataRef.Alarm(AlarmField.Time))) })
         add(Element("screen_time", "Screen time", ElementCategory.System) { text("Screen time", 140f, 32f, 22f, TextSegment.Chip(DataRef.ScreenTime)) })
+
+        // Phone: memory, storage, temperature and what it's connected to.
+        fun dev(f: DeviceField) = TextSegment.Chip(DataRef.Device(f))
+        val dim = Fill.Solid(Argb.hex(0xB3FFFFFF))
+        add(Element("ram_used", "RAM used / total", ElementCategory.Phone) { text("RAM", 160f, 28f, 20f, dev(DeviceField.RamUsed), TextSegment.Plain(" / "), dev(DeviceField.RamTotal)) })
+        add(Element("ram_pct", "RAM %", ElementCategory.Phone) { text("RAM %", 90f, 40f, 32f, dev(DeviceField.RamPercent)) })
+        add(Element("ram_free", "RAM free", ElementCategory.Phone) { text("RAM free", 120f, 28f, 20f, dev(DeviceField.RamFree), TextSegment.Plain(" free"), weight = 500, fill = dim) })
+        add(Element("storage_used", "Storage used / total", ElementCategory.Phone) { text("Storage", 170f, 28f, 20f, dev(DeviceField.StorageUsed), TextSegment.Plain(" / "), dev(DeviceField.StorageTotal)) })
+        add(Element("storage_pct", "Storage %", ElementCategory.Phone) { text("Storage %", 90f, 40f, 32f, dev(DeviceField.StoragePercent)) })
+        add(Element("storage_free", "Storage free", ElementCategory.Phone) { text("Storage free", 130f, 28f, 20f, dev(DeviceField.StorageFree), TextSegment.Plain(" free"), weight = 500, fill = dim) })
+        add(Element("ram_bar", "RAM bar", ElementCategory.Phone) { bar("RAM bar", DeviceField.RamPercent, 0xFF7C9CFF) })
+        add(Element("storage_bar", "Storage bar", ElementCategory.Phone) { bar("Storage bar", DeviceField.StoragePercent, 0xFF5EE0B5) })
+        add(Element("phone_temp", "Phone temperature", ElementCategory.Phone) { text("Phone temperature", 90f, 40f, 32f, dev(DeviceField.PhoneTemp)) })
+        add(Element("wifi_name", "Wi-Fi network", ElementCategory.Phone) { text("Wi-Fi network", 180f, 28f, 20f, dev(DeviceField.WifiName)) })
+        add(Element("bt_name", "Bluetooth device", ElementCategory.Phone) { text("Bluetooth device", 180f, 28f, 20f, dev(DeviceField.BtName)) })
+        add(Element("bt_battery", "Bluetooth battery", ElementCategory.Phone) { text("Bluetooth battery", 80f, 32f, 24f, dev(DeviceField.BtBattery)) })
+        add(Element("bt_ring", "Earbuds battery ring", ElementCategory.Phone) {
+            Layer.Group(
+                id = newId(), name = "Earbuds battery", frame = Frame(0f, 0f, 64f, 64f),
+                children = listOf(
+                    Layer.Progress(id = newId(), name = "Earbuds ring", frame = Frame(0f, 0f, 64f, 64f), source = DataRef.Device(DeviceField.BtBattery),
+                        fill = Fill.Solid(Argb.hex(0xFF5EE0B5)), track = Fill.Solid(Argb.hex(0x33FFFFFF)), style = ProgressStyle.Ring(thickness = 6f)),
+                    Layer.Icon(id = newId(), name = "Earbuds icon", frame = Frame(18f, 18f, 28f, 28f), icon = "headphones", fill = white),
+                ),
+            )
+        })
         add(Element("hand_hour", "Hour hand", ElementCategory.Clock) { hand(ClockHand.Hour) })
         add(Element("hand_minute", "Minute hand", ElementCategory.Clock) { hand(ClockHand.Minute) })
         add(Element("hand_second", "Second hand", ElementCategory.Clock) { hand(ClockHand.Second) })

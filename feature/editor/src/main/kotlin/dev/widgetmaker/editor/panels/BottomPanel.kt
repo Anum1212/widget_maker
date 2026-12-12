@@ -277,6 +277,11 @@ private fun GroupPanel(group: Layer.Group, tab: GroupTab, state: EditorState, vm
         GroupTab.Layout -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (group.iconStyle() != null) IconStylePicker(group, vm)
             ClockHandPicker(group, vm)
+            // Weather icons and groups of weather text can show a later day of the forecast.
+            dev.widgetmaker.model.Forecast.dayOf(group)?.let { day ->
+                Text("Forecast day", style = MaterialTheme.typography.labelLarge)
+                Segmented(dev.widgetmaker.editor.text.ForecastDays, day) { d -> edit(null) { dev.widgetmaker.model.Forecast.setDay(it, d) as Layer.Group } }
+            }
             FlipPicker(group, vm)
             val options = listOf<Pair<String, GroupLayout>>("Freeform" to GroupLayout.Freeform, "Auto-Row" to GroupLayout.AutoRow(), "Auto-Column" to GroupLayout.AutoColumn())
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

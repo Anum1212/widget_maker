@@ -110,7 +110,7 @@ data class DeviceSnapshot(
         }
         is DataRef.WidgetState -> (state[ref.key] ?: false).let { DataValue(if (it) "On" else "Off", bool = it) }
         DataRef.Steps -> steps?.let { DataValue("%,d".format(it), number = it.toDouble()) } ?: DataValue("—")
-        is DataRef.Device -> device[ref.field] ?: DataValue("—")
+        is DataRef.Device -> device[ref.field]?.let(ref::shown) ?: DataValue("—")
         is DataRef.Alarm -> dev.widgetmaker.model.AlarmFormat.value(time, alarm, ref.field)
         is DataRef.Sun -> dev.widgetmaker.model.SunCalc.value(time, place, ref.field)
         DataRef.ScreenTime -> screenMinutes?.let { DataValue(dev.widgetmaker.model.AlarmFormat.hoursMinutes(it), number = it.toDouble()) } ?: DataValue("—")

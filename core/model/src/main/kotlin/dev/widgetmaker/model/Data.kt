@@ -19,7 +19,7 @@ sealed interface DataRef {
      */
     @Serializable @SerialName("time")
     data class Time(val pattern: String = "HH:mm", /** Another time zone for world clocks ("Asia/Tokyo"); null is the phone's. */ val zone: String? = null) : DataRef {
-        val is12Hour: Boolean get() = pattern.contains('h') || pattern.contains('a') || pattern.contains('K')
+        val is12Hour: Boolean get() = DataFormat.splitShift(pattern).second.let { p -> p.contains('h') || p.contains('a') || p.contains('K') }
     }
 
     @Serializable @SerialName("date")
@@ -49,7 +49,10 @@ sealed interface DataRef {
 
     /** Phone settings that quick-settings tiles show (Wi-Fi, Do Not Disturb, ringer…). */
     @Serializable @SerialName("device")
-    data class Device(val field: DeviceField = DeviceField.WifiOn) : DataRef
+    data class Device(val field: DeviceField = DeviceField.WifiOn, /** For [DeviceField.PhoneTemp]. */ val unit: TempUnit = TempUnit.Celsius) : DataRef {
+        /** [raw] (as the phone reads it, temperatures in Celsius) the way this chip shows it. */
+        fun shown(raw: DataValue): DataValue = if (field == DeviceField.PhoneTemp) raw.number?.let { DataFormat.temperature(it, unit) } ?: raw else raw
+    }
 
     /** The next alarm set in the clock app. */
     @Serializable @SerialName("alarm")
@@ -101,6 +104,7 @@ enum class Sky {
 /**
  * On/off states for quick-settings tiles. [RingerMode] is text: Sound, Vibrate or Silent.
  * [BluetoothAudio] is the name of the connected Bluetooth headphones or speaker, or blank.
+ * RAM and storage sizes are text like "5.2 GB" with the number in GB; percentages carry the number too.
  */
 @Serializable enum class DeviceField(val label: String, val sample: DataValue) {
     WifiOn("Wi-Fi on", DataValue("On", bool = true)),
@@ -113,6 +117,19 @@ enum class Sky {
     BatterySaver("Battery saver", DataValue("Off", bool = false)),
     BluetoothOn("Bluetooth on", DataValue("On", bool = true)),
     BluetoothAudio("Bluetooth device", DataValue("Galaxy Buds")),
+    RamUsed("RAM used", DataValue("5.2 GB", number = 5.2)),
+    RamFree("RAM free", DataValue("2.8 GB", number = 2.8)),
+    RamTotal("RAM total", DataValue("8 GB", number = 8.0)),
+    RamPercent("RAM used %", DataValue("65%", number = 65.0)),
+    StorageUsed("Storage used", DataValue("94 GB", number = 94.0)),
+    StorageFree("Storage free", DataValue("34 GB", number = 34.0)),
+    StorageTotal("Storage total", DataValue("128 GB", number = 128.0)),
+    StoragePercent("Storage used %", DataValue("73%", number = 73.0)),
+    /** The battery sensor, the one temperature Android shares with apps. Celsius here; the chip can show Fahrenheit. */
+    PhoneTemp("Phone temperature", DataValue("34°", number = 34.0)),
+    WifiName("Wi-Fi network", DataValue("Home Wi-Fi")),
+    BtName("Bluetooth connected", DataValue("Galaxy Buds3 Pro")),
+    BtBattery("Bluetooth battery", DataValue("80%", number = 80.0)),
 }
 /** [MinutesUntil] is numeric, for rules like "event starts in under 15 minutes". */
 /** [StartTime] is "3:00 PM", [StartTime24] is "15:00". */
@@ -138,7 +155,10 @@ object DataFormat {
     /**
      * java.time patterns, plus a few prefixes for clock and calendar elements. Prefixes can be combined
      * ("lower:initial:a" gives "a" or "p"):
-     *  - `ord:d` is the day with an ordinal suffix ("26th"),
+     *  - `ord:d` is the day with an ordinal suffix ("26th"), `ord:s` the suffix alone ("th"),
+     *  - `shift:<n><unit>:<pattern>` moves the time first: "shift:-1d:EEE" is yesterday, "shift:+2h:HH" the hour
+     *    two hours from now. Units: d days, w weeks, M months, y years, h hours, m minutes.
+     *  - `daypct` is how much of the day has gone, 0–100,
      *  - `initial:` keeps the first letter ("W" for Wednesday),
      *  - `two:` keeps the first two letters ("We"),
      *  - `upper:` and `lower:` change case,
@@ -151,6 +171,11 @@ object DataFormat {
      */
     fun dateTime(t: LocalDateTime, pattern: String): String = when {
         pattern == "ord:d" -> t.dayOfMonth.let { "$it${ordinal(it)}" }
+        pattern == "ord:s" -> ordinal(t.dayOfMonth)
+        // "shift:+3d:EEE" → the weekday 3 days from now; units d, w, M (months), y, h, m (minutes).
+        pattern.startsWith("shift:") -> pattern.removePrefix("shift:").let { rest -> dateTime(shifted(t, rest.substringBefore(':')), rest.substringAfter(':', "")) }
+        // How much of the day (midnight to midnight) has gone, 0–100.
+        pattern == "daypct" -> ((t.hour * 60 + t.minute) * 100 / 1440).toString()
         pattern.startsWith("initial:") -> dateTime(t, pattern.removePrefix("initial:")).take(1)
         pattern.startsWith("two:") -> dateTime(t, pattern.removePrefix("two:")).take(2)
         pattern.startsWith("upper:") -> dateTime(t, pattern.removePrefix("upper:")).uppercase()
@@ -188,6 +213,30 @@ object DataFormat {
         }.getOrDefault("?")
     }
 
+    /** [t] moved by a shift like "+3d", "-2h", "15m", "1M" (month) or "-1y". Anything unreadable leaves it as is. */
+    fun shifted(t: LocalDateTime, spec: String): LocalDateTime {
+        val n = spec.dropLast(1).removePrefix("+").toLongOrNull() ?: return t
+        return when (spec.lastOrNull()) {
+            'd' -> t.plusDays(n)
+            'w' -> t.plusWeeks(n)
+            'M' -> t.plusMonths(n)
+            'y' -> t.plusYears(n)
+            'h' -> t.plusHours(n)
+            'm' -> t.plusMinutes(n)
+            else -> t
+        }
+    }
+
+    /** A shift and the pattern it applies to: "shift:+2h:HH" → ("+2h", "HH"). No shift → ("", pattern). */
+    fun splitShift(pattern: String): Pair<String, String> =
+        if (pattern.startsWith("shift:")) pattern.removePrefix("shift:").let { it.substringBefore(':') to it.substringAfter(':', "") } else "" to pattern
+
+    /** [pattern] moved by [n] [unit]s (see [shifted]); 0 removes the shift. */
+    fun withShift(pattern: String, n: Long, unit: Char): String {
+        val core = splitShift(pattern).second
+        return if (n == 0L) core else "shift:${if (n > 0) "+" else ""}$n$unit:$core"
+    }
+
     private fun ordinal(d: Int) = when {
         d in 11..13 -> "th"
         d % 10 == 1 -> "st"
@@ -204,7 +253,10 @@ object DataFormat {
         t.atZone(java.time.ZoneId.systemDefault()).withZoneSameInstant(java.time.ZoneId.of(zone)).toLocalDateTime()
     }.getOrDefault(t)
 
-    fun time(t: LocalDateTime, ref: DataRef.Time) = inZone(t, ref.zone).let { z -> DataValue(dateTime(z, ref.pattern), number = z.hour + z.minute / 60.0) }
+    fun time(t: LocalDateTime, ref: DataRef.Time) = inZone(t, ref.zone).let { z ->
+        val moved = shifted(z, splitShift(ref.pattern).first)
+        DataValue(dateTime(z, ref.pattern), number = moved.hour + moved.minute / 60.0)
+    }
 
     /** Dates that are just a number ("d", "D", "M") carry it as a number too, so bars and rules can use them. */
     fun date(t: LocalDateTime, ref: DataRef.Date) = dateTime(inZone(t, ref.zone), ref.pattern).let { DataValue(it, number = it.toDoubleOrNull()) }
@@ -262,7 +314,7 @@ object SampleData : DataSnapshot {
             MediaField.Progress -> DataValue("7%", number = 6.8)
         }
         DataRef.Steps -> DataValue("6,240", number = 6240.0)
-        is DataRef.Device -> ref.field.sample
+        is DataRef.Device -> ref.shown(ref.field.sample)
         is DataRef.Calendar -> when (ref.field) {
             CalendarField.Title -> DataValue("Design review")
             CalendarField.StartTime -> DataValue("3:00 PM")

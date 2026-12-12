@@ -49,11 +49,10 @@ object Templates {
     /** Starter designs offered in the "New widget" gallery. Each build makes fresh ids. */
     val gallery: List<Template> = TwelveHour.withTwins(listOf(
         Template("tilesorb", "Tiles & orb", "Time on white tiles over a dark card, with the date, weather and a time-of-day orb", 4, 2, ::tilesAndOrb, pack = "Tiles"),
-        Template("tiles12h", "Tiles 12-hour", "12-hour time on tiles flush with a dark card, and an orb for morning, evening or night", 4, 2, ::tiles12h, pack = "Tiles"),
-    ) + Clean.templates + Violet.templates + Combos.templates + Mix.templates + Digital.designs.map { it.template() } + LiquidGlass.designs.map { it.template() } + Mono.designs.map { it.template() } + Neon.designs.map { it.template() })
+    ) + Clean.templates + Violet.templates + Combos.templates + Mix.templates + Digital.designs.map { it.template() } + LiquidGlass.designs.map { it.template() } + Mono.designs.map { it.template() } + Neon.designs.map { it.template() } + TypeSet.designs.map { it.template() } + PhoneSet.designs.map { it.template() } + DailySet.designs.map { it.template() } + GaugeSet.designs.map { it.template() })
 
     /** The designs a fresh install starts with, in the widget list. */
-    fun preinstalled(): List<WidgetProject> = listOf(tilesAndOrb(), tiles12h())
+    fun preinstalled(): List<WidgetProject> = listOf(tilesAndOrb())
 
     // A blank canvas isn't a template: the gallery offers it first, with a size picker (WidgetSize.blank).
 
@@ -235,53 +234,6 @@ object Templates {
     /** The time-of-day orb ([dayPartOrb]) fitted to [frame]. */
     private fun dayOrb(frame: Frame) = dayPartOrb().let { g ->
         g.copy(frame = frame, children = g.children.map { it.withBase(frame = Frame(0f, 0f, frame.width, frame.height)) })
-    }
-
-    /**
-     * 12-hour time (no AM/PM) on two tiles that sit flush with the card's left edge: the hour tile
-     * has one big rounded corner, the minute tile rounds only at the bottom. The orb follows the
-     * time of day.
-     */
-    fun tiles12h(): WidgetProject {
-        val card = Layer.Shape(
-            id = newId(), name = "Card", frame = Frame(6f, 50f, 308f, 104f),
-            shape = ShapeSpec.Rectangle(CornerRadii(topStart = 0f, topEnd = 0f, bottomEnd = 14f, bottomStart = 14f)),
-            fill = Fill.Radial(listOf(ColorStop(0f, Argb.hex(0xFF404040)), ColorStop(1f, Argb.hex(0xFF0A0A0A))), centerX = 0.48f, centerY = 0.5f, radius = 0.62f),
-            shadows = listOf(Shadow(Argb.hex(0x59000000), 0f, 4f, 10f)),
-        )
-        val paper = Fill.Solid(Argb.hex(0xFFF8F8F8))
-        val ink = Fill.Solid(Argb.hex(0xFF3C3C3C))
-        val hourTile = Layer.Shape(
-            id = newId(), name = "Hours tile", frame = Frame(6f, 4f, 80f, 82f),
-            shape = ShapeSpec.Rectangle(CornerRadii(topStart = 14f, topEnd = 0f, bottomEnd = 5f, bottomStart = 0f)), fill = paper,
-        )
-        val minuteTile = Layer.Shape(
-            id = newId(), name = "Minutes tile", frame = Frame(104f, 4f, 86f, 82f),
-            shape = ShapeSpec.Rectangle(CornerRadii(topStart = 0f, topEnd = 0f, bottomEnd = 5f, bottomStart = 5f)), fill = paper,
-        )
-        fun digits(name: String, frame: Frame, pattern: String) = text(
-            name, frame, TextStyleSpec(size = 60f, weight = 200, fill = ink, letterSpacing = -0.02f, autoFit = true),
-            TextSegment.Chip(DataRef.Time(pattern)),
-        )
-        fun line(name: String, y: Float, seg: TextSegment) = text(
-            name, Frame(14f, y, 164f, 20f),
-            TextStyleSpec(size = 15f, weight = 400, case = TextCase.Upper, letterSpacing = 0.14f), seg,
-        )
-        val temp = text(
-            "Temperature", Frame(196f, 120f, 116f, 28f), TextStyleSpec(size = 23f, weight = 400, letterSpacing = 0.08f),
-            TextSegment.Chip(DataRef.Weather(WeatherField.Temperature)), TextSegment.Plain("C"),
-        )
-        return WidgetProject(
-            id = newId(), name = "Tiles 12-hour",
-            layers = listOf(
-                card, hourTile, minuteTile,
-                digits("Hours", Frame(8f, 4f, 76f, 82f), "hh"), digits("Minutes", Frame(106f, 4f, 82f, 82f), "mm"),
-                line("Date", 90f, TextSegment.Chip(DataRef.Date("dd/MM/yyyy"))),
-                line("Weekday", 111f, TextSegment.Chip(DataRef.Date("EEEE"))),
-                line("Conditions", 132f, TextSegment.Chip(DataRef.Weather(WeatherField.Condition))),
-                dayOrb(Frame(226f, 58f, 56f, 56f)), temp,
-            ),
-        )
     }
 
     fun blank() = WidgetProject(id = newId(), name = "Blank widget")

@@ -33,6 +33,14 @@
     <!-- Bluetooth on/off for quick-settings tiles. Android 12+ needs no permission for this. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
 
+    <!--
+      "Wi-Fi network" chip: Android only gives the network name to apps with precise location.
+      "Bluetooth connected" and "Bluetooth battery" chips: Nearby devices on Android 12+.
+      Both are asked for only when the user adds one of those chips.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
     <!-- Redraw after reboot, and exact minute ticks for clocks (user-granted on Android 12+). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />

@@ -42,9 +42,23 @@ internal object TwelveHour {
         }
     }
 
+    /**
+     * The gallery designs that show a 24-hour time. Kept as a list so the gallery doesn't have to
+     * build every design at startup to find them; a test checks it against the real designs.
+     */
+    val keys: Set<String> = setOf(
+        "tilesorb", "c_tall", "x_hours", "mx_tag_stack", "di_block_red", "di_thin_tall", "di_bold_tall", "di_maze", "di_maze_tile",
+        "di_condensed", "di_quote", "di_dots_red_base", "di_dots_wave", "di_dots_cookie", "di_varsity", "di_pixel_stack", "di_dots_square",
+        "di_dots_today", "di_dots_pill", "di_dots_tall_pill", "di_dots_date", "di_serif_date", "di_big_dots", "di_pixel_3d", "di_date_bar",
+        "di_pixel_outline", "di_pixel_blocks", "gl_time_weather", "gl_lock", "gl_droplet", "gl_capsule", "gl_day", "mo_dial", "mo_silver",
+        "ne_mint_dots", "ne_green_glow", "ne_lime_bento", "ne_lime_stripes", "ne_lime_tiles", "ne_blue_tiles",
+        "ty_sentence", "ty_orange_thin", "ty_half_outline", "ty_alarm_stack", "ty_good_day", "ty_tall_glass", "ty_day_pill",
+        "da_week_weather", "da_script_day", "da_month_strip", "da_glow_bar", "da_marker_clock", "da_script_date",
+    )
+
     /** The 12-hour twin of [t], or null when it shows no 24-hour time. */
     fun twin(t: Template): Template? {
-        if (!shows24(t.build())) return null
+        if (t.key !in keys) return null
         val title = "${t.title} (12-hour)"
         return Template(
             "${t.key}_12h", title, t.description, t.gridColumns, t.gridRows,

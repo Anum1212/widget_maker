@@ -18,6 +18,7 @@ import dev.widgetmaker.model.LiveImage
 import dev.widgetmaker.model.FillDirection
 import dev.widgetmaker.model.ImageFit
 import dev.widgetmaker.model.ProgressStyle
+import dev.widgetmaker.model.ProgressPattern
 import dev.widgetmaker.model.Layer
 import dev.widgetmaker.model.RuleEngine
 import dev.widgetmaker.model.Shadow
@@ -376,8 +377,9 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         val w = layer.frame.width
         val h = layer.frame.height
         val frac = layer.fraction(data)
+        val glow = if (layer.glow > 0f) dev.widgetmaker.model.TextLooks.mainColor(layer.fill).value else 0
         when (val s = layer.style) {
-            is ProgressStyle.Bar -> {
+            is ProgressStyle.Bar -> if (s.pattern != ProgressPattern.Solid) drawCells(canvas, layer, s, frac, glow) else {
                 val path = cache.shapePath(layer.shape, w, h)
                 layer.track?.let {
                     fillPaint.style = Paint.Style.FILL
@@ -385,8 +387,6 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
                     canvas.drawPath(path, fillPaint)
                 }
                 if (frac <= 0f) return
-                val save = canvas.save()
-                canvas.clipPath(path)
                 val r = when (s.direction) {
                     FillDirection.LeftToRight -> RectF(0f, 0f, w * frac, h)
                     FillDirection.RightToLeft -> RectF(w * (1f - frac), 0f, w, h)
@@ -395,35 +395,163 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
                 }
                 fillPaint.style = Paint.Style.FILL
                 cache.fill(fillPaint, layer.fill, w, h)
-                canvas.drawRect(r, fillPaint)
-                canvas.restoreToCount(save)
+                if (glow != 0) {
+                    // The halo follows the filled part's outline, so draw that part as its own path.
+                    val part = Path().apply { addRect(r, Path.Direction.CW) }
+                    part.op(path, Path.Op.INTERSECT)
+                    fillPaint.setShadowLayer(layer.glow, 0f, 0f, glow)
+                    canvas.drawPath(part, fillPaint)
+                    fillPaint.clearShadowLayer()
+                } else {
+                    val save = canvas.save()
+                    canvas.clipPath(path)
+                    canvas.drawRect(r, fillPaint)
+                    canvas.restoreToCount(save)
+                }
             }
             is ProgressStyle.Ring -> {
                 val t = s.thickness.coerceIn(0.5f, min(w, h) / 2f)
-                val oval = RectF(t / 2f, t / 2f, w - t / 2f, h - t / 2f)
-                strokePaint.pathEffect = null
-                strokePaint.strokeWidth = t
-                strokePaint.strokeCap = if (s.roundCaps) Paint.Cap.ROUND else Paint.Cap.BUTT
-                layer.track?.let {
-                    cache.fill(strokePaint, it, w, h)
-                    canvas.drawArc(oval, s.startAngle, s.sweep, false, strokePaint)
+                val a = s.wave.coerceIn(0f, min(w, h) / 4f)
+                val oval = RectF(t / 2f + a, t / 2f + a, w - t / 2f - a, h - t / 2f - a)
+                val path = Path()
+                if (a <= 0f) path.addArc(oval, s.startAngle, s.sweep.coerceAtMost(359.99f)) else {
+                    // A ripple: the radius swings in and out [waves] times around a full turn.
+                    val sweep = s.sweep.coerceAtMost(360f)
+                    val steps = (sweep * 2f).toInt().coerceAtLeast(60)
+                    for (i in 0..steps) {
+                        val deg = s.startAngle + sweep * i / steps
+                        val rad = Math.toRadians(deg.toDouble())
+                        val k = a * kotlin.math.sin(Math.toRadians(((deg - s.startAngle) * s.waves).toDouble())).toFloat()
+                        val x = w / 2f + (oval.width() / 2f + k) * kotlin.math.cos(rad).toFloat()
+                        val y = h / 2f + (oval.height() / 2f + k) * kotlin.math.sin(rad).toFloat()
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
                 }
-                if (frac > 0f) {
-                    cache.fill(strokePaint, layer.fill, w, h)
-                    canvas.drawArc(oval, s.startAngle, s.sweep * frac, false, strokePaint)
+                val end = drawStroked(canvas, layer, path, t, s.roundCaps, s.pattern, s.count, frac, glow)
+                if (s.knob > 0f) drawKnob(canvas, layer, end, s.knob, s.knobFill)
+            }
+            is ProgressStyle.Line -> {
+                val t = s.thickness.coerceIn(0.5f, h.coerceAtLeast(1f))
+                val inset = max(if (s.roundCaps || s.pattern == ProgressPattern.Dots) t / 2f else 0f, s.knob / 2f)
+                val amp = s.wave.coerceAtMost((h - t) / 2f).coerceAtLeast(0f)
+                val path = Path()
+                val len = (w - 2f * inset).coerceAtLeast(1f)
+                if (amp <= 0f) {
+                    path.moveTo(inset, h / 2f); path.lineTo(w - inset, h / 2f)
+                } else {
+                    val steps = (s.waves * 24f).toInt().coerceIn(24, 400)
+                    for (i in 0..steps) {
+                        val x = i / steps.toFloat()
+                        val y = h / 2f - amp * kotlin.math.sin(x * s.waves * 2.0 * Math.PI).toFloat()
+                        if (i == 0) path.moveTo(inset, y) else path.lineTo(inset + x * len, y)
+                    }
                 }
-                strokePaint.strokeCap = Paint.Cap.BUTT
-                if (s.knob > 0f) {
-                    // The knob sits on the arc's center line, where the progress ends.
-                    val a = Math.toRadians((s.startAngle + s.sweep * frac).toDouble())
-                    val cx = w / 2f + (oval.width() / 2f) * kotlin.math.cos(a).toFloat()
-                    val cy = h / 2f + (oval.height() / 2f) * kotlin.math.sin(a).toFloat()
-                    fillPaint.style = Paint.Style.FILL
-                    cache.fill(fillPaint, s.knobFill ?: layer.fill, w, h)
-                    canvas.drawCircle(cx, cy, s.knob / 2f, fillPaint)
-                }
+                val end = drawStroked(canvas, layer, path, t, s.roundCaps, s.pattern, s.count, frac, glow)
+                if (s.knob > 0f) drawKnob(canvas, layer, end, s.knob, s.knobFill)
             }
         }
+    }
+
+    /**
+     * Draws [path] as a gauge: the track along all of it, the fill along the first [frac].
+     * Dashes and dots split it into [count] pieces that light up one by one. Returns where the fill ends.
+     */
+    private fun drawStroked(
+        canvas: Canvas, layer: Layer.Progress, path: Path, t: Float, round: Boolean,
+        pattern: ProgressPattern, count: Int, frac: Float, glow: Int,
+    ): FloatArray {
+        val w = layer.frame.width
+        val h = layer.frame.height
+        val pm = android.graphics.PathMeasure(path, false)
+        val len = pm.length
+        val pos = FloatArray(2)
+        strokePaint.pathEffect = null
+        strokePaint.strokeWidth = t
+        strokePaint.strokeCap = if (round) Paint.Cap.ROUND else Paint.Cap.BUTT
+        fun lit(paint: Paint, on: Boolean) {
+            if (on && glow != 0) paint.setShadowLayer(layer.glow, 0f, 0f, glow) else paint.clearShadowLayer()
+        }
+        if (pattern == ProgressPattern.Solid) {
+            layer.track?.let {
+                cache.fill(strokePaint, it, w, h)
+                canvas.drawPath(path, strokePaint)
+            }
+            if (frac > 0f) {
+                val part = Path()
+                pm.getSegment(0f, len * frac, part, true)
+                cache.fill(strokePaint, layer.fill, w, h)
+                lit(strokePaint, true)
+                canvas.drawPath(part, strokePaint)
+                lit(strokePaint, false)
+            }
+            pm.getPosTan(len * frac, pos, null)
+        } else {
+            val n = count.coerceIn(2, 200)
+            // Each piece sits in the middle of its share, so a full ring has no doubled piece where it meets itself.
+            val pitch = len / n
+            val on = kotlin.math.round(frac * n).toInt()
+            val piece = if (pattern == ProgressPattern.Dashes) (pitch * 0.62f - if (round) t else 0f).coerceAtLeast(0.01f) else 0f
+            fillPaint.style = Paint.Style.FILL
+            for (i in 0 until n) {
+                val c = i * pitch + pitch / 2f
+                val isOn = i < on
+                val f = if (isOn) layer.fill else layer.track ?: continue
+                if (pattern == ProgressPattern.Dots) {
+                    pm.getPosTan(c, pos, null)
+                    cache.fill(fillPaint, f, w, h)
+                    lit(fillPaint, isOn)
+                    canvas.drawCircle(pos[0], pos[1], t / 2f, fillPaint)
+                } else {
+                    val seg = Path()
+                    pm.getSegment((c - piece / 2f).coerceAtLeast(0f), (c + piece / 2f).coerceAtMost(len), seg, true)
+                    cache.fill(strokePaint, f, w, h)
+                    lit(strokePaint, isOn)
+                    canvas.drawPath(seg, strokePaint)
+                }
+            }
+            fillPaint.clearShadowLayer(); strokePaint.clearShadowLayer()
+            pm.getPosTan((on - 0.5f).coerceAtLeast(0f) * pitch, pos, null)
+        }
+        strokePaint.strokeCap = Paint.Cap.BUTT
+        return pos
+    }
+
+    private fun drawKnob(canvas: Canvas, layer: Layer.Progress, at: FloatArray, size: Float, knobFill: Fill?) {
+        fillPaint.style = Paint.Style.FILL
+        cache.fill(fillPaint, knobFill ?: layer.fill, layer.frame.width, layer.frame.height)
+        canvas.drawCircle(at[0], at[1], size / 2f, fillPaint)
+    }
+
+    /** A bar split into cells (dashes) or round dots, lit from the start side. */
+    private fun drawCells(canvas: Canvas, layer: Layer.Progress, s: ProgressStyle.Bar, frac: Float, glow: Int) {
+        val w = layer.frame.width
+        val h = layer.frame.height
+        val n = s.count.coerceIn(2, 100)
+        val across = s.direction == FillDirection.LeftToRight || s.direction == FillDirection.RightToLeft
+        val long = if (across) w else h
+        val cell = ((long - s.gap * (n - 1)) / n).coerceAtLeast(0.5f)
+        val thick = if (across) h else w
+        val on = kotlin.math.round(frac * n).toInt()
+        fillPaint.style = Paint.Style.FILL
+        for (i in 0 until n) {
+            val isOn = i < on
+            val f = if (isOn) layer.fill else layer.track ?: continue
+            val start = i * (cell + s.gap)
+            val a = when (s.direction) {
+                FillDirection.LeftToRight, FillDirection.TopToBottom -> start
+                FillDirection.RightToLeft, FillDirection.BottomToTop -> long - start - cell
+            }
+            val r = if (across) RectF(a, 0f, a + cell, h) else RectF(0f, a, w, a + cell)
+            cache.fill(fillPaint, f, w, h)
+            if (isOn && glow != 0) fillPaint.setShadowLayer(layer.glow, 0f, 0f, glow) else fillPaint.clearShadowLayer()
+            if (s.pattern == ProgressPattern.Dots) {
+                canvas.drawCircle(r.centerX(), r.centerY(), min(cell, thick) / 2f, fillPaint)
+            } else {
+                val rd = min(cell, thick) * 0.3f
+                canvas.drawRoundRect(r, rd, rd, fillPaint)
+            }
+        }
+        fillPaint.clearShadowLayer()
     }
 
     private val gridText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { textAlign = Paint.Align.CENTER }

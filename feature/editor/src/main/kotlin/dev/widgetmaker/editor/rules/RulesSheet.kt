@@ -92,7 +92,11 @@ private fun DataRef.kind(): ValueKind = when (this) {
     is DataRef.WidgetState -> ValueKind.Bool
     is DataRef.Date -> ValueKind.Text
     DataRef.Steps -> ValueKind.Number
-    is DataRef.Device -> if (field == dev.widgetmaker.model.DeviceField.RingerMode || field == dev.widgetmaker.model.DeviceField.BluetoothAudio) ValueKind.Text else ValueKind.Bool
+    is DataRef.Device -> when {
+        field.sample.bool != null -> ValueKind.Bool
+        field.sample.number != null -> ValueKind.Number
+        else -> ValueKind.Text
+    }
     is DataRef.Alarm -> when (field) { dev.widgetmaker.model.AlarmField.IsSet -> ValueKind.Bool; dev.widgetmaker.model.AlarmField.When -> ValueKind.Number; else -> ValueKind.Text }
     is DataRef.Sun -> when (field) { dev.widgetmaker.model.SunField.IsDay -> ValueKind.Bool; dev.widgetmaker.model.SunField.DayProgress, dev.widgetmaker.model.SunField.DaylightLeft, dev.widgetmaker.model.SunField.MoonLight -> ValueKind.Number; else -> ValueKind.Text }
     DataRef.ScreenTime -> ValueKind.Number

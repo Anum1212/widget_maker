@@ -35,6 +35,10 @@ import dev.widgetmaker.model.FillDirection
 import dev.widgetmaker.model.ImageFit
 import dev.widgetmaker.model.Layer
 import dev.widgetmaker.model.ProgressStyle
+import dev.widgetmaker.model.ProgressPattern
+import dev.widgetmaker.model.Gauge
+import dev.widgetmaker.model.GaugeSource
+import dev.widgetmaker.model.hasLevels
 import dev.widgetmaker.model.ShapeSpec
 import dev.widgetmaker.model.WeatherField
 import dev.widgetmaker.model.geometry.Frame
@@ -121,11 +125,16 @@ fun ImagePanel(layer: Layer.Image, tab: ImageTab, state: EditorState, vm: Editor
 
 enum class ProgressTab(val label: String) { Data("Data"), Style("Style"), Color("Color"), Size("Size") }
 
-private val ProgressSources = listOf<DataRef>(
-    DataRef.Battery(BatteryField.Percent),
-    DataRef.Weather(WeatherField.Temperature),
-    DataRef.Weather(WeatherField.High),
-    DataRef.Steps,
+private val ProgressSources = listOf<Pair<DataRef, String>>(
+    DataRef.Battery(BatteryField.Percent) to "Battery",
+    DataRef.Weather(WeatherField.Temperature) to "Temp",
+    DataRef.Weather(WeatherField.High) to "High",
+    DataRef.Steps to "Steps",
+    DataRef.Sun(dev.widgetmaker.model.SunField.DayProgress) to "Daylight",
+    DataRef.Time("HH:mm") to "Time of day",
+    DataRef.Device(dev.widgetmaker.model.DeviceField.RamPercent) to "RAM",
+    DataRef.Device(dev.widgetmaker.model.DeviceField.StoragePercent) to "Storage",
+    DataRef.Device(dev.widgetmaker.model.DeviceField.BtBattery) to "Earbuds",
 )
 
 @Composable
@@ -134,18 +143,39 @@ fun ProgressPanel(layer: Layer.Progress, tab: ProgressTab, state: EditorState, v
     when (tab) {
         ProgressTab.Data -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Fills with", style = MaterialTheme.typography.labelLarge)
-            Segmented(ProgressSources.map { it to it.label }, layer.source) { src ->
-                edit(null) {
-                    val (lo, hi) = when (src) { is DataRef.Battery -> 0f to 100f; DataRef.Steps -> 0f to 10000f; else -> -10f to 40f }
-                    it.copy(source = src, min = lo, max = hi)
+            ProgressSources.chunked(3).forEach { row ->
+                Segmented(row, layer.source) { src ->
+                    edit(null) {
+                        val from = GaugeSource.of(it.source)
+                        val to = GaugeSource.of(src)
+                        // A gauge source moves its color-by-level rules along with it.
+                        if (from != null && to != null) return@edit Gauge.retargetLayer(it, from, to) as Layer.Progress
+                        val (lo, hi) = when (src) {
+                            is DataRef.Battery, is DataRef.Sun, is DataRef.Device -> 0f to 100f
+                            DataRef.Steps -> 0f to 10000f
+                            is DataRef.Time -> 0f to 24f
+                            else -> -10f to 40f
+                        }
+                        it.copy(source = src, min = lo, max = hi)
+                    }
                 }
             }
             LabeledSlider("Empty at", layer.min, -50f..100f, { v -> edit("min") { it.copy(min = v.coerceAtMost(it.max - 1f)) } })
             LabeledSlider("Full at", layer.max, -40f..(if (layer.source == DataRef.Steps) 30000f else 150f), { v -> edit("max") { it.copy(max = v.coerceAtLeast(it.min + 1f)) } })
         }
         ProgressTab.Style -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Segmented(listOf(false to "Bar", true to "Ring"), layer.style is ProgressStyle.Ring) { ring ->
-                edit(null) { it.copy(style = if (ring) ProgressStyle.Ring() else ProgressStyle.Bar()) }
+            Segmented(listOf(0 to "Bar", 1 to "Line", 2 to "Ring", 3 to "Half"), styleKind(layer.style)) { k ->
+                edit(null) {
+                    val t = min(it.frame.width, it.frame.height)
+                    it.copy(
+                        style = when (k) {
+                            0 -> ProgressStyle.Bar()
+                            1 -> ProgressStyle.Line(thickness = (it.frame.height / 2f).coerceIn(2f, 12f))
+                            2 -> ProgressStyle.Ring(thickness = (t / 8f).coerceAtLeast(2f))
+                            else -> ProgressStyle.Ring(thickness = (t / 8f).coerceAtLeast(2f), startAngle = 180f, sweep = 180f)
+                        },
+                    )
+                }
             }
             when (val s = layer.style) {
                 is ProgressStyle.Bar -> {
@@ -153,34 +183,83 @@ fun ProgressPanel(layer: Layer.Progress, tab: ProgressTab, state: EditorState, v
                         listOf(FillDirection.LeftToRight to "→", FillDirection.RightToLeft to "←", FillDirection.BottomToTop to "↑", FillDirection.TopToBottom to "↓"),
                         s.direction,
                     ) { d -> edit(null) { it.copy(style = s.copy(direction = d)) } }
-                    Text("The bar fills this shape", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(MaskChoices.mapNotNull { (n, sp) -> sp?.let { n to it } }) { (name, spec) ->
-                            ThumbnailTile(name, layer.shape::class == spec::class, { edit(null) { it.copy(shape = spec) } }, size = 56.dp) {
-                                LayerThumbnail(
-                                    layer.copy(id = "p", frame = Frame(0f, 0f, 48f, 48f), shape = spec, rules = emptyList(), style = s),
-                                    Modifier.fillMaxSize(), padding = 0.15f,
-                                )
+                    PatternPicker(s.pattern, s.count, 2..40) { p, n -> edit(if (p == s.pattern) "count" else null) { it.copy(style = s.copy(pattern = p, count = n)) } }
+                    if (s.pattern != ProgressPattern.Solid) {
+                        LabeledSlider("Space between", s.gap, 0f..20f, { v -> edit("gap") { it.copy(style = s.copy(gap = v)) } })
+                    } else {
+                        Text("The bar fills this shape", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(MaskChoices.mapNotNull { (n, sp) -> sp?.let { n to it } }) { (name, spec) ->
+                                ThumbnailTile(name, layer.shape::class == spec::class, { edit(null) { it.copy(shape = spec) } }, size = 56.dp) {
+                                    LayerThumbnail(
+                                        layer.copy(id = "p", frame = Frame(0f, 0f, 48f, 48f), shape = spec, rules = emptyList(), style = s),
+                                        Modifier.fillMaxSize(), padding = 0.15f,
+                                    )
+                                }
                             }
                         }
+                    }
+                }
+                is ProgressStyle.Line -> {
+                    LabeledSlider("Thickness", s.thickness, 1f..layer.frame.height.coerceAtLeast(2f), { v -> edit("thick") { it.copy(style = s.copy(thickness = v)) } })
+                    PatternPicker(s.pattern, s.count, 2..60) { p, n -> edit(if (p == s.pattern) "count" else null) { it.copy(style = s.copy(pattern = p, count = n)) } }
+                    // Curvy: how far it swings, and how many waves fit across.
+                    LabeledSlider("Wave height", s.wave, 0f..(layer.frame.height / 2f).coerceAtLeast(1f), { v -> edit("wave") { it.copy(style = s.copy(wave = v)) } })
+                    if (s.wave > 0f) LabeledSlider("Waves", s.waves, 1f..16f, { v -> edit("waves") { it.copy(style = s.copy(waves = v)) } }, { "%.1f".format(it) })
+                    Toggle("Rounded ends", s.roundCaps) { on -> edit(null) { it.copy(style = s.copy(roundCaps = on)) } }
+                    Toggle("Dot at the end", s.knob > 0f) { on -> edit(null) { it.copy(style = s.copy(knob = if (on) (s.thickness * 2.2f).coerceAtLeast(10f) else 0f)) } }
+                    if (s.knob > 0f) {
+                        LabeledSlider("Dot size", s.knob, 4f..layer.frame.height.coerceAtLeast(8f), { v -> edit("knob") { it.copy(style = s.copy(knob = v)) } })
+                        Text("Dot color", style = MaterialTheme.typography.labelLarge)
+                        FillEditor(s.knobFill ?: layer.fill) { f, k -> edit("kfill-$k") { it.copy(style = s.copy(knobFill = f)) } }
                     }
                 }
                 is ProgressStyle.Ring -> {
                     val maxT = min(layer.frame.width, layer.frame.height) / 2f
                     LabeledSlider("Thickness", s.thickness, 1f..maxT.coerceAtLeast(2f), { v -> edit("thick") { it.copy(style = s.copy(thickness = v)) } })
+                    PatternPicker(s.pattern, s.count, 4..90) { p, n -> edit(if (p == s.pattern) "count" else null) { it.copy(style = s.copy(pattern = p, count = n)) } }
+                    LabeledSlider("Ripple", s.wave, 0f..(maxT / 2f).coerceAtLeast(1f), { v -> edit("wave") { it.copy(style = s.copy(wave = v)) } })
+                    if (s.wave > 0f) LabeledSlider("Ripples", s.waves, 3f..40f, { v -> edit("waves") { it.copy(style = s.copy(waves = v.roundToInt().toFloat())) } })
                     LabeledSlider("Arc length", s.sweep, 30f..360f, { v ->
                         // Shorter arcs open at the bottom, like a gauge.
                         edit("sweep") { it.copy(style = if (v >= 359f) s.copy(sweep = 360f, startAngle = -90f) else s.copy(sweep = v, startAngle = 90f + (360f - v) / 2f)) }
                     }, { "${it.roundToInt()}°" })
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Rounded ends", style = MaterialTheme.typography.labelLarge)
-                        Spacer(Modifier.weight(1f))
-                        Switch(s.roundCaps, { on -> edit(null) { it.copy(style = s.copy(roundCaps = on)) } })
+                    if (s.sweep < 359f) {
+                        // Where the arc starts, clockwise from the right: 90° is the bottom, 180° the left, 270° the top.
+                        LabeledSlider("Start", ((s.startAngle % 360f) + 360f) % 360f, 0f..359f, { v -> edit("start") { it.copy(style = s.copy(startAngle = v)) } }, { "${it.roundToInt()}°" })
+                    }
+                    Toggle("Rounded ends", s.roundCaps) { on -> edit(null) { it.copy(style = s.copy(roundCaps = on)) } }
+                    // A dot riding the end of the filled part, like the sun on a daylight arc.
+                    Toggle("Dot at the end", s.knob > 0f) { on -> edit(null) { it.copy(style = s.copy(knob = if (on) (s.thickness * 2.5f).coerceAtLeast(10f) else 0f)) } }
+                    if (s.knob > 0f) {
+                        LabeledSlider("Dot size", s.knob, 4f..maxT.coerceAtLeast(8f), { v -> edit("knob") { it.copy(style = s.copy(knob = v)) } })
+                        Text("Dot color", style = MaterialTheme.typography.labelLarge)
+                        FillEditor(s.knobFill ?: layer.fill) { f, k -> edit("kfill-$k") { it.copy(style = s.copy(knobFill = f)) } }
                     }
                 }
             }
+            // Neon: a soft halo in the fill color around the lit part.
+            LabeledSlider("Glow", layer.glow, 0f..24f, { v -> edit("glow") { it.copy(glow = v) } })
         }
         ProgressTab.Color -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GaugeSource.of(layer.source)?.let { src ->
+                // Traffic-light colors that follow the value. For RAM, storage and heat, high is the bad end.
+                Toggle("Color by level", layer.hasLevels) { on ->
+                    edit(null) {
+                        val kept = it.rules.filterNot { r -> r.id.startsWith("lvl-") }
+                        if (!on) it.copy(rules = kept)
+                        else it.copy(
+                            fill = Fill.Solid(Argb.hex(if (src.higherIsBetter) Gauge.RED else Gauge.GREEN)),
+                            rules = kept + Gauge.levelRules(src, top = if (src.higherIsBetter) Gauge.GREEN else Gauge.RED),
+                        )
+                    }
+                }
+                if (layer.hasLevels) Text(
+                    if (src.higherIsBetter) "Red under 40 %, orange from 40 %, green above 75 %. Change the colors in Rules."
+                    else "Green under 40 %, orange from 40 %, red above 75 %. Change the colors in Rules.",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text("Filled part", style = MaterialTheme.typography.labelLarge)
             FillEditor(layer.fill) { f, k -> edit("pfill-$k") { it.copy(fill = f) } }
             MoreOptions("track-${layer.id}") {
@@ -195,5 +274,29 @@ fun ProgressPanel(layer: Layer.Progress, tab: ProgressTab, state: EditorState, v
             }
         }
         ProgressTab.Size -> SizeTab(layer, state.project, vm)
+    }
+}
+
+private fun styleKind(s: ProgressStyle) = when (s) {
+    is ProgressStyle.Bar -> 0
+    is ProgressStyle.Line -> 1
+    is ProgressStyle.Ring -> if (s.sweep >= 359f) 2 else 3
+}
+
+@Composable
+private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.weight(1f))
+        Switch(on, onChange)
+    }
+}
+
+/** Solid, dashes or dots, and how many pieces when it isn't solid. */
+@Composable
+private fun PatternPicker(pattern: ProgressPattern, count: Int, range: IntRange, onChange: (ProgressPattern, Int) -> Unit) {
+    Segmented(ProgressPattern.entries.map { it to it.label }, pattern) { p -> onChange(p, count) }
+    if (pattern != ProgressPattern.Solid) {
+        LabeledSlider("Pieces", count.toFloat(), range.first.toFloat()..range.last.toFloat(), { v -> onChange(pattern, v.roundToInt()) })
     }
 }

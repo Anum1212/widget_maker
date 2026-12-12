@@ -171,6 +171,10 @@ object DataUsage {
         return out
     }
 
+    /** Device values that drift by themselves and are worth a redraw each minute, or each hour. */
+    private val LiveDevice = setOf(DeviceField.RamUsed, DeviceField.RamFree, DeviceField.RamPercent, DeviceField.PhoneTemp, DeviceField.BtBattery)
+    private val SlowDevice = setOf(DeviceField.StorageUsed, DeviceField.StorageFree, DeviceField.StoragePercent)
+
     /**
      * The fastest clock-driven redraw the widget needs. Battery, media and weather are pushed by
      * events instead. Seconds aren't possible on the home screen, so they count as minutes.
@@ -181,7 +185,8 @@ object DataUsage {
             refs.any { it is DataRef.Time && (it.pattern.contains('m') || it.pattern.contains('s')) } -> RefreshNeed.Minute
             refs.any { it is DataRef.Calendar && (it.field == CalendarField.When || it.field == CalendarField.MinutesUntil) } -> RefreshNeed.Minute
             refs.any { (it is DataRef.Sun && it.field in setOf(SunField.DaylightLeft, SunField.DayProgress, SunField.IsDay)) || (it is DataRef.Alarm && it.field == AlarmField.When) } -> RefreshNeed.Minute
-            refs.any { it is DataRef.Sun || it is DataRef.Alarm || it == DataRef.ScreenTime } -> RefreshNeed.Hour
+            refs.any { it is DataRef.Device && it.field in LiveDevice } -> RefreshNeed.Minute
+            refs.any { it is DataRef.Sun || it is DataRef.Alarm || it == DataRef.ScreenTime || (it is DataRef.Device && it.field in SlowDevice) } -> RefreshNeed.Hour
             refs.any { it is DataRef.Time } -> RefreshNeed.Hour
             refs.any { it is DataRef.Date || it is DataRef.Calendar } -> RefreshNeed.Day
             else -> RefreshNeed.Events

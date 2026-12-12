@@ -1,0 +1,120 @@
+package dev.widgetmaker.model
+
+/**
+ * What a gauge can show. Gauge designs are drawn for the battery; picking one of these when the
+ * design is added points the gauge, its number, its label and its icon at that value instead.
+ */
+enum class GaugeSource(
+    val label: String,
+    val ref: DataRef,
+    val min: Float,
+    val max: Float,
+    val icon: String,
+    /** Battery: more is good. RAM, storage, heat: more is bad, so the level colors flip. */
+    val higherIsBetter: Boolean,
+) {
+    Battery("Battery", DataRef.Battery(BatteryField.Percent), 0f, 100f, "battery", true),
+    Ram("RAM", DataRef.Device(DeviceField.RamPercent), 0f, 100f, "memory", false),
+    Storage("Storage", DataRef.Device(DeviceField.StoragePercent), 0f, 100f, "storage", false),
+    Earbuds("Earbuds", DataRef.Device(DeviceField.BtBattery), 0f, 100f, "headphones", true),
+    PhoneTemp("Phone heat", DataRef.Device(DeviceField.PhoneTemp), 20f, 50f, "thermometer", false),
+    Daylight("Daylight", DataRef.Sun(SunField.DayProgress), 0f, 100f, "sun", true);
+
+    val hint: String
+        get() = when (this) {
+            Battery -> "Phone battery left"
+            Ram -> "Memory in use"
+            Storage -> "Space in use"
+            Earbuds -> "Battery of connected earbuds or headphones"
+            PhoneTemp -> "How warm the phone is, 20 to 50 °C"
+            Daylight -> "How much of today's daylight has passed"
+        }
+
+    companion object {
+        fun of(ref: DataRef): GaugeSource? = entries.firstOrNull { it.ref == ref }
+    }
+}
+
+object Gauge {
+    const val PACK = "Gauges"
+    private const val MID = "lvl-mid"
+    private const val TOP = "lvl-top"
+
+    const val GREEN = 0xFF34C759L
+    const val ORANGE = 0xFFFF9F0AL
+    const val RED = 0xFFFF3B30L
+
+    fun isGauge(t: Template) = t.pack == PACK
+
+    /**
+     * Traffic-light colors as two rules: from 40 % of the range it turns [mid], above 75 % [top].
+     * The layer's own fill is the color below 40 %. For a battery that is red / orange / green.
+     */
+    fun levelRules(src: GaugeSource, mid: Long = ORANGE, top: Long = GREEN): List<VisualRule> {
+        fun at(p: Float) = (src.min + (src.max - src.min) * p).toDouble()
+        return listOf(
+            VisualRule(MID, Condition.Compare(src.ref, CompareOp.GreaterOrEqual, Operand.Number(at(0.40f))), listOf(Effect.SetFill(Fill.Solid(Argb.hex(mid))))),
+            VisualRule(TOP, Condition.Compare(src.ref, CompareOp.Greater, Operand.Number(at(0.75f))), listOf(Effect.SetFill(Fill.Solid(Argb.hex(top))))),
+        )
+    }
+
+    /** Points every part of [project] that shows [from] at [to]: gauges, numbers, labels, icons, color rules. */
+    fun retarget(project: WidgetProject, from: GaugeSource, to: GaugeSource): WidgetProject {
+        if (from == to) return project
+        val flip = from.higherIsBetter != to.higherIsBetter
+        return project.copy(name = project.name.replace(from.label, to.label), layers = project.layers.map { retarget(it, from, to, flip) })
+    }
+
+    /** One layer (and its children): what [retarget] does to a whole design. */
+    fun retargetLayer(l: Layer, from: GaugeSource, to: GaugeSource): Layer = retarget(l, from, to, from.higherIsBetter != to.higherIsBetter)
+
+    private fun retarget(l: Layer, from: GaugeSource, to: GaugeSource, flip: Boolean): Layer {
+        // Level rules swap their low and high colors when "more" turns from good to bad.
+        val top = l.rules.firstOrNull { it.id == TOP }
+        val topFill = (top?.effects?.firstOrNull() as? Effect.SetFill)?.fill
+        fun lowSwap(f: Fill): Fill = if (flip && topFill != null) topFill else f
+        val rules = l.rules.map { r ->
+            val moved = r.copy(condition = move(r.condition, from, to))
+            if (flip && r.id == TOP) moved.copy(effects = listOf(Effect.SetFill(baseFill(l) ?: return@map moved))) else moved
+        }
+        val out: Layer = when (l) {
+            is Layer.Progress -> if (l.source == from.ref) l.copy(source = to.ref, min = to.min, max = to.max, fill = lowSwap(l.fill)) else l
+            is Layer.Text -> l.copy(
+                content = l.content.map { seg ->
+                    when (seg) {
+                        is TextSegment.Chip -> if (seg.data == from.ref) TextSegment.Chip(to.ref) else seg
+                        is TextSegment.Plain -> if (seg.text.equals(from.label, ignoreCase = true)) TextSegment.Plain(to.label) else seg
+                    }
+                },
+                style = l.style.copy(fill = if (top != null) lowSwap(l.style.fill) else l.style.fill),
+            )
+            is Layer.Icon -> if (l.icon == from.icon) l.copy(icon = to.icon, fill = if (top != null) lowSwap(l.fill) else l.fill) else l
+            is Layer.Shape -> if (top != null) l.copy(fill = l.fill?.let { lowSwap(it) }) else l
+            is Layer.Group -> l.copy(children = l.children.map { retarget(it, from, to, flip) })
+            else -> l
+        }
+        return if (l.rules.isEmpty()) out else out.withRules(rules)
+    }
+
+    private fun baseFill(l: Layer): Fill? = when (l) {
+        is Layer.Progress -> l.fill
+        is Layer.Text -> l.style.fill
+        is Layer.Icon -> l.fill
+        is Layer.Shape -> l.fill
+        else -> null
+    }
+
+    private fun move(c: Condition, from: GaugeSource, to: GaugeSource): Condition = when (c) {
+        is Condition.Compare -> if (c.data != from.ref) c else {
+            val v = (c.value as? Operand.Number)?.value
+            val scaled = v?.let { to.min + (it - from.min) / (from.max - from.min) * (to.max - to.min) }
+            c.copy(data = to.ref, value = scaled?.let { Operand.Number(it) } ?: c.value)
+        }
+        is Condition.AllOf -> c.copy(conditions = c.conditions.map { move(it, from, to) })
+        is Condition.AnyOf -> c.copy(conditions = c.conditions.map { move(it, from, to) })
+        is Condition.Not -> c.copy(condition = move(c.condition, from, to))
+    }
+}
+
+/** Whether [this] layer carries the traffic-light level rules. */
+val Layer.hasLevels: Boolean get() = rules.any { it.id == "lvl-mid" || it.id == "lvl-top" }

@@ -20,7 +20,7 @@ class TwelveHourTest {
     fun everyTwentyFourHourClockHasATwin() {
         val byKey = Templates.gallery.associateBy { it.key }
         val clocks = Templates.gallery.filter { !it.key.endsWith("_12h") && TwelveHour.shows24(it.build()) }
-        assertEquals(40, clocks.size)
+        assertEquals("Update TwelveHour.keys", clocks.map { it.key }.toSet(), TwelveHour.keys)
         for (t in clocks) {
             val twin = byKey["${t.key}_12h"]
             assertNotNull(t.key, twin)

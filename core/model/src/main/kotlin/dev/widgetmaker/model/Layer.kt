@@ -109,6 +109,8 @@ sealed interface Layer {
         val shape: ShapeSpec = ShapeSpec.Pill,
         val track: Fill? = Fill.Solid(Argb.hex(0x33FFFFFF)),
         val fill: Fill = Fill.Solid(Argb.hex(0xFF55EFC4)),
+        /** A neon halo around the filled part, this wide. 0 = none. */
+        val glow: Float = 0f,
         override val blur: Float = 0f,
         override val frost: Float = 0f,
         override val visible: Boolean = true,
@@ -343,13 +345,22 @@ fun Layer.resizedTo(to: Frame): Layer {
 @Serializable
 enum class FillDirection { LeftToRight, RightToLeft, BottomToTop, TopToBottom }
 
+/** How a gauge's track is drawn: one piece, short dashes, or round dots. */
+@Serializable
+enum class ProgressPattern(val label: String) { Solid("Solid"), Dashes("Dashes"), Dots("Dots") }
+
 @Serializable
 sealed interface ProgressStyle {
-    /** Fills the layer's shape from one side. */
+    /** Fills the layer's shape from one side. With a pattern, it is a row of [count] cells instead. */
     @Serializable @SerialName("bar")
-    data class Bar(val direction: FillDirection = FillDirection.LeftToRight) : ProgressStyle
+    data class Bar(
+        val direction: FillDirection = FillDirection.LeftToRight,
+        val pattern: ProgressPattern = ProgressPattern.Solid,
+        val count: Int = 10,
+        val gap: Float = 4f,
+    ) : ProgressStyle
 
-    /** An arc track around the frame's center. [sweep] = 360 is a full ring. */
+    /** An arc track around the frame's center. [sweep] = 360 is a full ring, 180 a half circle. */
     @Serializable @SerialName("ring")
     data class Ring(
         val thickness: Float = 10f,
@@ -359,6 +370,28 @@ sealed interface ProgressStyle {
         /** A dot riding the end of the arc (a sun on a daylight arc), this big across. 0 = none. */
         val knob: Float = 0f,
         val knobFill: Fill? = null,
+        val pattern: ProgressPattern = ProgressPattern.Solid,
+        /** Pieces around the arc when [pattern] is Dashes or Dots. */
+        val count: Int = 24,
+        /** How far the ring ripples in and out. 0 = smooth. */
+        val wave: Float = 0f,
+        /** Ripples around a full circle. */
+        val waves: Float = 12f,
+    ) : ProgressStyle
+
+    /** A stroked line across the middle of the frame: straight, or wavy when [wave] > 0. */
+    @Serializable @SerialName("line")
+    data class Line(
+        val thickness: Float = 8f,
+        /** How far the wave swings up and down. 0 = straight. */
+        val wave: Float = 0f,
+        /** Whole waves across the line. */
+        val waves: Float = 4f,
+        val roundCaps: Boolean = true,
+        val knob: Float = 0f,
+        val knobFill: Fill? = null,
+        val pattern: ProgressPattern = ProgressPattern.Solid,
+        val count: Int = 16,
     ) : ProgressStyle
 }
 
