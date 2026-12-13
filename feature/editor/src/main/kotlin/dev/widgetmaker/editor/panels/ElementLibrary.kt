@@ -34,6 +34,7 @@ import dev.widgetmaker.model.geometry.Frame
 private val Hints = mapOf(
     ElementCategory.Time to "Each part of the time is its own element. Tap one on the canvas, then its chip, to switch format (12/24-hour, 2 digits, a single digit…).",
     ElementCategory.Date to "Weekday, day, month and year come in full, short and first-letter forms. Change them from the chip after adding.",
+    ElementCategory.Sound to "Media volume, ring volume and brightness as a number, bar, tall bar, ring or half ring. − and + buttons change the volume; the mode icon follows sound, vibrate or silent and changes it when tapped.",
     ElementCategory.Music to "Buttons control whichever app is playing. Play / pause swaps its icon while music plays.",
     ElementCategory.System to "Tiles turn red while the setting is on, and open its settings when tapped.",
     ElementCategory.Clock to "Drop the face, dots, numbers and hands. They're all the same size, so they line up in the middle.",

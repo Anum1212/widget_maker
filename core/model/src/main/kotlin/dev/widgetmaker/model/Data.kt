@@ -66,6 +66,10 @@ sealed interface DataRef {
     @Serializable @SerialName("screentime")
     data object ScreenTime : DataRef
 
+    /** Time left until an event you set: days, hours and minutes, or all of it as "18d 11h 36m". */
+    @Serializable @SerialName("countdown")
+    data class Countdown(val event: CountdownEvent = CountdownEvent(), val field: CountdownField = CountdownField.Days) : DataRef
+
     /** A value the widget owns, flipped by a [TapAction.ToggleState] tap. */
     @Serializable @SerialName("state")
     data class WidgetState(val key: String) : DataRef
@@ -130,6 +134,10 @@ enum class Sky {
     WifiName("Wi-Fi network", DataValue("Home Wi-Fi")),
     BtName("Bluetooth connected", DataValue("Galaxy Buds3 Pro")),
     BtBattery("Bluetooth battery", DataValue("80%", number = 80.0)),
+    MediaVolume("Media volume", DataValue("60%", number = 60.0)),
+    RingVolume("Ring volume", DataValue("80%", number = 80.0)),
+    /** Screen brightness from the slider, 0 to 100. */
+    Brightness("Brightness", DataValue("45%", number = 45.0)),
 }
 /** [MinutesUntil] is numeric, for rules like "event starts in under 15 minutes". */
 /** [StartTime] is "3:00 PM", [StartTime24] is "15:00". */
@@ -224,6 +232,18 @@ object DataFormat {
             'h' -> t.plusHours(n)
             'm' -> t.plusMinutes(n)
             else -> t
+        }
+    }
+
+    /** " · tomorrow", " · +3 days", " · -2 h"… for a moved chip's name; empty when it shows now. */
+    fun shiftLabel(pattern: String): String {
+        val spec = splitShift(pattern).first.ifEmpty { return "" }
+        val n = spec.dropLast(1).removePrefix("+").toLongOrNull() ?: return ""
+        val unit = spec.last()
+        return " · " + when {
+            unit == 'd' && n == 1L -> "tomorrow"
+            unit == 'd' && n == -1L -> "yesterday"
+            else -> "${if (n > 0) "+" else ""}$n " + when (unit) { 'd' -> "days"; 'w' -> "weeks"; 'M' -> "months"; 'y' -> "years"; 'h' -> "h"; else -> "min" }
         }
     }
 
@@ -323,6 +343,7 @@ object SampleData : DataSnapshot {
             CalendarField.MinutesUntil -> DataValue("150", number = 150.0)
         }
         is DataRef.WidgetState -> DataValue("Off", bool = false)
+        is DataRef.Countdown -> Countdowns.value(now, ref)
     }
 }
 
@@ -339,8 +360,8 @@ class PreviewSnapshot(private val base: DataSnapshot, private val overrides: Map
 /** Short, plain-English label for a chip ("Battery %"). */
 val DataRef.label: String
     get() = when (this) {
-        is DataRef.Time -> (zone?.let { z -> Places.byZone(z)?.name ?: z.substringAfterLast('/').replace('_', ' ') }?.let { "$it " } ?: "") + (ClockParts.partOf(this)?.label ?: if (is12Hour) "Time 12h" else "Time")
-        is DataRef.Date -> ClockParts.partOf(this)?.label ?: "Day & Date"
+        is DataRef.Time -> (zone?.let { z -> Places.byZone(z)?.name ?: z.substringAfterLast('/').replace('_', ' ') }?.let { "$it " } ?: "") + (ClockParts.partOf(this)?.label ?: if (is12Hour) "Time 12h" else "Time") + DataFormat.shiftLabel(pattern)
+        is DataRef.Date -> (ClockParts.partOf(this)?.let { p -> ClockParts.formats.getValue(p).firstOrNull { it.pattern == DataFormat.splitShift(pattern).second }?.let { f -> if (p == ClockPart.Weekday) "Day name (${f.label.lowercase()})" else p.label } ?: p.label } ?: "Day & Date") + DataFormat.shiftLabel(pattern)
         is DataRef.Battery -> if (field == BatteryField.Percent) "Battery %" else "Charging"
         is DataRef.Weather -> when (field) {
             WeatherField.Temperature -> "Weather"
@@ -372,6 +393,7 @@ val DataRef.label: String
         is DataRef.Alarm -> field.label
         is DataRef.Sun -> field.label
         DataRef.ScreenTime -> "Screen time"
+        is DataRef.Countdown -> field.label
     }
 
 /** How a rule condition names this value ("Battery %", "Hour of day"). */

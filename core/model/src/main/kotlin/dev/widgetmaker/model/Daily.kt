@@ -19,6 +19,8 @@ import dev.widgetmaker.model.MixKit.ic
 import dev.widgetmaker.model.MixKit.lin
 import dev.widgetmaker.model.MixKit.line
 import dev.widgetmaker.model.MixKit.o
+import dev.widgetmaker.model.MixKit.poly
+import dev.widgetmaker.model.MixKit.NL
 import dev.widgetmaker.model.MixKit.r
 import dev.widgetmaker.model.MixKit.s
 import dev.widgetmaker.model.MixKit.sk
@@ -29,6 +31,9 @@ import dev.widgetmaker.model.TextCase.Upper
 import dev.widgetmaker.model.geometry.Frame
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * The Daily set: everyday date, time and weather layouts. A weather card with the week and a
@@ -254,6 +259,295 @@ internal object DailySet {
                 t(179f, 66f, 32f, 28f, 17f, T("a"), wt = 700, col = red, font = "montserrat", al = L),
                 t(14f, 108f, 196f, 32f, 22f, D("MMMM"), wt = 600, font = "montserrat", cs = Upper, sp = 0.35f, al = R),
                 t(228f, 108f, 70f, 32f, 22f, D("dd"), wt = 600, col = red, font = "montserrat", sp = 0.2f, al = L),
+            )
+        },
+        da("glass_tiles", "Glass tiles: time, forecast, battery", 4, 3, Clock, Date, Weather, Battery) {
+            fun glass(x: Float, y: Float, w: Float, h: Float, rd: Float, name: String) = Glass.frostedLook(r(x, y, w, h, null, rd, name = name))
+            fun day(n: Int) = D(DataFormat.withShift("dd", n.toLong(), 'd'))
+            fun wkd(n: Int) = D(DataFormat.withShift("EEE", n.toLong(), 'd'))
+            val font = "plusjakartasans"
+            listOf(
+                glass(6f, 4f, 96f, 64f, 22f, "Time tile"),
+                t(6f, 10f, 96f, 26f, 20f, T("a"), wt = 800, font = font),
+                t(6f, 36f, 96f, 24f, 17f, T("hh:mm"), wt = 700, font = font),
+                glass(112f, 4f, 96f, 64f, 22f, "Date tile"),
+                t(112f, 10f, 96f, 26f, 20f, D("dd"), wt = 800, font = font),
+                t(112f, 36f, 96f, 24f, 16f, D("EEEE"), wt = 700, font = font),
+                glass(218f, 4f, 96f, 64f, 22f, "Weather tile"),
+                sky(253f, 9f, 26f, 26f),
+                t(218f, 38f, 96f, 24f, 16f, Tmp, Deg, wt = 700, font = font),
+                glass(6f, 78f, 150f, 156f, 24f, "Forecast card"),
+            ) + (1..4).flatMap { n ->
+                val y = 84f + (n - 1) * 37f
+                listOfNotNull(
+                    t(12f, y + 6f, 24f, 22f, 12f, day(n), wt = 700, font = font),
+                    t(36f, y + 6f, 36f, 22f, 12f, wkd(n), wt = 700, font = font, cs = Upper),
+                    sky(74f, y + 6f, 22f, 22f, tint = null, day = n),
+                    t(96f, y + 6f, 56f, 22f, 12f, w(WeatherField.Low, n), P("/"), w(WeatherField.High, n), wt = 500, font = font, al = R),
+                    if (n < 4) line(14f, y + 35f, 134f, 1f, 0x80FFFFFF) else null,
+                )
+            } + listOf(
+                glass(166f, 78f, 148f, 156f, 24f, "Battery card"),
+                t(178f, 84f, 110f, 46f, 40f, Bat, wt = 800, font = font, al = L, name = "Percent"),
+                t(180f, 128f, 120f, 16f, 11f, TextSegment.Chip(DataRef.Battery(BatteryField.Charging)), wt = 600, font = font, al = L, name = "Charging"),
+                Layer.Progress(
+                    id = newId(), name = "Battery level", frame = Frame(186f, 152f, 98f, 40f), source = DataRef.Battery(),
+                    shape = ShapeSpec.Rectangle(CornerRadii.all(13f)), fill = s(0xFF4CF07E), track = s(0x40FFFFFF),
+                ),
+                r(285f, 164f, 6f, 16f, s(0x80FFFFFF), corners = CornerRadii(0f, 4f, 4f, 0f), name = "Battery tip"),
+                ic("plug", 226f, 196f, 18f, 18f, 0xCCFFFFFF),
+                line(234.5f, 213f, 1.5f, 21f, 0xCCFFFFFF),
+            )
+        },
+        da("folder_week", "Folder with days and forecast", 4, 4, Clock, Date, Weather) {
+            val pink = 0xFFE91E63L
+            val font = "plusjakartasans"
+            listOf(
+                Glass.frostedLook(r(10f, 10f, 300f, 240f, null, 28f, name = "Glass card"), tint = Argb.hex(0xFF888888)),
+            ) + (0 until 6).flatMap { i ->
+                val x = 20f + i * 47f
+                listOf(
+                    o(x, 20f, 40f, 40f, s(if (i == 0) pink else 0x26FFFFFF), name = if (i == 0) "Today" else "Day $i"),
+                    t(x, 20f, 40f, 40f, 16f, D(DataFormat.withShift("d", i.toLong(), 'd')), wt = 700, col = if (i == 0) WHITE else 0xCCFFFFFF, font = font),
+                )
+            } + listOf(
+                t(110f, 66f, 190f, 28f, 21f, D("MMMM yyyy"), wt = 700, col = 0xD9FFFFFF, font = font, al = R),
+                t(110f, 94f, 190f, 20f, 14f, P("Good "), D("daypart"), wt = 500, col = 0xD9FFFFFF, font = font, al = R),
+                r(10f, 114f, 136f, 60f, s(0xFF000000), 24f, name = "Folder tab"),
+                r(10f, 140f, 300f, 170f, s(0xFF000000), 24f, name = "Folder"),
+                t(24f, 120f, 120f, 24f, 20f, T("HH:mm"), wt = 700, col = 0xFFE0E0E0, font = font, al = L),
+                t(24f, 142f, 180f, 30f, 24f, D("EEEE"), wt = 700, col = 0xFFE0E0E0, font = font, al = L),
+                t(24f, 172f, 220f, 20f, 14f, P("It's "), Cond, wt = 400, col = 0x99FFFFFF, font = font, al = L),
+                r(20f, 200f, 64f, 100f, s(0xFF1C1C1E), 18f, st = sk(1f, 0x22FFFFFF), name = "Today tile"),
+                t(20f, 206f, 64f, 14f, 9f, P("Today's"), wt = 700, col = 0x80FFFFFF, font = font),
+                sky(32f, 228f, 40f, 40f, tint = null),
+                t(20f, 272f, 64f, 20f, 14f, Tmp, Deg, wt = 400, col = 0x99FFFFFF, font = font),
+                r(92f, 200f, 208f, 100f, s(0xFF141414), 20f, st = sk(1f, 0x22FFFFFF), name = "Forecast panel"),
+            ) + (1..4).flatMap { n ->
+                val x = 98f + (n - 1) * 50f
+                listOf(
+                    r(x, 206f, 46f, 88f, s(0xFF2A2A2C), 23f, name = "Day $n pill"),
+                    t(x, 216f, 46f, 14f, 9f, D(DataFormat.withShift("EEE", n.toLong(), 'd')), wt = 700, col = 0xB3FFFFFF, font = font, cs = Upper),
+                    sky(x + 9f, 236f, 28f, 28f, tint = null, day = n),
+                    t(x, 270f, 46f, 14f, 8f, w(WeatherField.Low, n), P("/"), w(WeatherField.High, n), wt = 500, col = 0xB3FFFFFF, font = font),
+                )
+            }
+        },
+        da("blocky_day", "Blocky weekday", 4, 2, Clock, Date) {
+            listOf(
+                t(196f, 34f, 100f, 26f, 18f, T("HH:mm"), wt = 600, col = 0xFFF2F23C, font = "orbitron", al = R).glow(0x40000000, 4f),
+                t(16f, 58f, 288f, 58f, 50f, D("EEEE"), wt = 900, font = "orbitron", cs = Upper).glow(0x40000000, 6f),
+                t(40f, 116f, 260f, 30f, 22f, D("ord:d"), P(" "), D("MMMM"), wt = 300, font = "outfit", al = L).glow(0x40000000, 4f),
+            )
+        },
+        da("mint_pills", "Mint pills: time, battery, forecast", 4, 2, Clock, Date, Weather, Battery) {
+            val ink = 0xFF0E2A20L
+            val soft = 0xFF3B5E50L
+            fun pill(y: Float, h: Float, name: String) = r(8f, y, 304f, h, lin(0xE6CFEBDD, 0xCCA9D8C2, 0f), h / 2f, st = sk(1.2f, 0xB3FFFFFF), name = name)
+                .copy(shadows = listOf(Shadow(c(0x26000000), 0f, 3f, 10f)))
+            listOf(
+                pill(8f, 64f, "Top pill"),
+                o(18f, 16f, 48f, 48f, s(0xFF1E8A62), name = "Day circle"),
+                t(18f, 16f, 48f, 48f, 22f, D("d"), wt = 700, font = "outfit"),
+                t(76f, 14f, 140f, 28f, 21f, T("h:mm a"), wt = 700, col = ink, font = "outfit", al = L),
+                t(76f, 40f, 150f, 20f, 13f, D("EEEE, d MMM"), wt = 400, col = soft, font = "outfit", al = L),
+                ic("battery", 230f, 29f, 14f, 22f, ink),
+                t(248f, 24f, 56f, 30f, 19f, Bat, wt = 600, col = ink, font = "outfit", al = L),
+                pill(84f, 68f, "Forecast pill"),
+                r(18f, 89f, 54f, 58f, s(0x73FFFFFF), 20f, st = sk(1f, 0x99FFFFFF), name = "Today highlight"),
+            ) + (0..4).flatMap { n ->
+                val x = 16f + n * 58f
+                listOf(
+                    t(x, 92f, 58f, 16f, 12f, if (n == 0) P("Today") else D(DataFormat.withShift("EEE", n.toLong(), 'd')), wt = if (n == 0) 600 else 400, col = ink, font = "outfit"),
+                    sky(x + 19f, 110f, 20f, 18f, tint = 0xFF5C8C7A, day = n),
+                    t(x, 128f, 58f, 18f, 14f, if (n == 0) Tmp else w(WeatherField.High, n), wt = 600, col = ink, font = "outfit"),
+                )
+            }
+        },
+        da("neo_battery_days", "Battery bar and four days", 4, 2, Battery, Date) {
+            val pink = 0xFFFF00C8L
+            val indigo = 0xFF3B3FA8L
+            fun soft(l: Layer.Shape) = l.copy(shadows = listOf(Shadow(c(0x99000000), 3f, 4f, 8f), Shadow(c(0x14FFFFFF), -2f, -2f, 6f)))
+            listOf(
+                r(0f, 0f, 320f, 160f, s(0xFF141414), 24f, name = "Card"),
+                t(16f, 12f, 180f, 28f, 20f, P("Battery lvl."), wt = 700, font = "outfit", al = L),
+                ic("bolt", 240f, 16f, 18f, 18f),
+                t(258f, 14f, 50f, 22f, 12f, Bat, col = 0xFF8E8E93, font = "outfit", al = R),
+                soft(r(16f, 46f, 288f, 18f, s(0xFF1A1A1A), 9f, name = "Bar track")),
+                Layer.Progress(
+                    id = newId(), name = "Battery level", frame = Frame(16f, 46f, 288f, 18f), source = DataRef.Battery(),
+                    shape = ShapeSpec.Pill, fill = lin(pink, indigo, 0f), track = s(0x00000000),
+                ),
+            ) + (0..3).flatMap { i ->
+                val x = 16f + i * 76f
+                listOf(
+                    soft(r(x, 82f, 60f, 62f, if (i == 0) lin(pink, indigo, 90f) else s(0xFF161616), 16f, name = if (i == 0) "Today" else "Day $i")),
+                    t(x, 90f, 60f, 26f, 19f, D(DataFormat.withShift("dd", i.toLong(), 'd')), wt = 700, font = "outfit"),
+                    t(x, 116f, 60f, 18f, 12f, D(DataFormat.withShift("EEE", i.toLong(), 'd')), wt = 400, col = if (i == 0) 0xCCFFFFFF else 0xFF8E8E93, font = "outfit", cs = Upper),
+                )
+            }
+        },
+        da("leaf_glass_sun", "Glass clock with sunrise and sunset", 4, 2, Clock, Date) {
+            listOf(
+                Glass.frostedLook(r(4f, 4f, 312f, 152f, null, 22f, name = "Glass card"), tint = Argb.hex(0xFF9AA5A0)),
+                t(4f, 10f, 312f, 64f, 58f, T("HH:mm"), wt = 200, font = "outfit"),
+                t(4f, 74f, 312f, 22f, 15f, D("EEEE, MMMM d"), wt = 300, font = "outfit"),
+                r(30f, 108f, 120f, 34f, lin(0xFFFF6A00, 0xFFEE0979, 0f), 17f, st = sk(2f, 0x33FFFFFF), name = "Sunrise pill"),
+                ic("sun", 42f, 116f, 18f, 18f),
+                t(64f, 108f, 82f, 34f, 12f, P("Sunrise "), TextSegment.Chip(DataRef.Sun(SunField.Sunrise24)), wt = 400, font = "outfit", al = L),
+                r(170f, 108f, 120f, 34f, lin(0xFFB39DDB, 0xFF1E88E5, 0f), 17f, st = sk(2f, 0x33FFFFFF), name = "Sunset pill"),
+                ic("moon", 182f, 116f, 18f, 18f),
+                t(204f, 108f, 82f, 34f, 12f, P("Sunset "), TextSegment.Chip(DataRef.Sun(SunField.Sunset24)), wt = 400, font = "outfit", al = L),
+            )
+        },
+        da("venn_time", "Two overlapping circles", 4, 2, Clock, Date, Weather) {
+            listOf(
+                r(8f, 16f, 304f, 128f, s(0xFFF2F2F2), 40f, name = "Card").glow(0x22000000, 16f, 4f),
+                o(24f, 34f, 92f, 92f, lin(0xFFC6DD4A, 0xFF55A630, 135f), name = "Hour circle"),
+                o(96f, 34f, 92f, 92f, lin(0xFFC9E8F5, 0xFF5AAACF, 135f), name = "Minute circle"),
+                t(24f, 60f, 92f, 40f, 24f, T("HH"), wt = 700, col = 0xFF22313A, font = "outfit"),
+                t(96f, 60f, 92f, 40f, 24f, T("mm"), wt = 700, col = 0xFF22313A, font = "outfit"),
+                o(198f, 64f, 12f, 12f, lin(0xFFC6DD4A, 0xFF55A630, 135f)),
+                t(214f, 60f, 94f, 20f, 10f, D("EEEE, d MMM yyyy"), col = 0xFF7A7F87, font = "outfit", al = L),
+                o(198f, 86f, 12f, 12f, lin(0xFFC9E8F5, 0xFF5AAACF, 135f)),
+                t(214f, 82f, 94f, 20f, 10f, Cond, P(" with "), Tmp, Deg, col = 0xFF7A7F87, font = "outfit", al = L),
+            )
+        },
+        da("candy_time", "Candy gradient time", 4, 1, Clock) {
+            listOf(
+                t(0f, -6f, 320f, 92f, 84f, T("hh:mm"), T("a"), wt = 800, font = "baloo2",
+                    fill = Fill.Linear(listOf(ColorStop(0f, c(0xFFF472F2)), ColorStop(0.5f, c(0xFFF7A06A)), ColorStop(1f, c(0xFFFFC107))), 0f))
+                    .let { it.copy(style = it.style.copy(shadows = listOf(Shadow(c(0xFF1A1A1A), 4f, 4f, 0f)))) },
+            )
+        },
+        da("pill_week", "Five day pills", 4, 2, Date) {
+            listOf(r(0f, 0f, 320f, 160f, s(0xFFEBEBEB), 24f, name = "Card")) + (-2..2).flatMap { n ->
+                val x = 14f + (n + 2) * 60f
+                val today = n == 0
+                val y = if (today) 62f else 52f
+                listOfNotNull(
+                    if (today) poly(x + 17f, 16f, 12f, 8f, 3, s(0xFF1A1A1A), rot = 180f, name = "Marker") else null,
+                    t(x - 4f, if (today) 26f else 20f, 54f, 22f, 15f, D(DataFormat.withShift("EEE", n.toLong(), 'd')), col = 0xFF2A2A2A, font = "vt323", cs = Upper),
+                    r(x, y, 46f, 86f, s(0xFF1B1C1E), 23f, name = "Day pill"),
+                    o(x + 5f, y + 5f, 36f, 36f, s(if (today) 0xFFE01818 else 0xFF464646), name = "Day circle"),
+                    t(x + 5f, y + 5f, 36f, 36f, 13f, D(DataFormat.withShift("dd", n.toLong(), 'd')), font = "spacemono"),
+                )
+            }
+        },
+        da("battery_capsule", "Yellow battery capsule", 4, 2, Battery) {
+            listOf(
+                r(8f, 12f, 304f, 136f, s(0xFFF2F2F2), 36f, name = "Card").glow(0x26000000, 14f, 4f),
+                r(30f, 22f, 64f, 116f, s(0xFFF7F7F7), 32f, name = "Capsule well").glow(0x22000000, 8f, 2f),
+                Layer.Progress(
+                    id = newId(), name = "Battery level", frame = Frame(34f, 26f, 56f, 108f), source = DataRef.Battery(),
+                    style = ProgressStyle.Bar(FillDirection.BottomToTop), shape = ShapeSpec.Pill,
+                    fill = lin(0xFFFFDE3B, 0xFFEE9B40, 90f), track = s(0xFFE8E8E8),
+                ),
+                ic("bolt", 52f, 70f, 20f, 20f, 0xFF1A1A1A),
+                t(112f, 46f, 190f, 34f, 24f, P("Battery Lvl."), wt = 800, col = 0xFF111111, font = "outfit", al = L),
+                t(112f, 80f, 190f, 40f, 16f, Bat, P(", "), TextSegment.Chip(DataRef.Battery(BatteryField.Charging)), col = 0xFF4A4A4A, font = "outfit", al = L, lines = 2),
+            )
+        },
+        da("sunset_date", "Sunset gradient date pill", 4, 1, Date) {
+            listOf(
+                r(8f, 8f, 304f, 64f, lin(0xFFFFE135, 0xFFF0457A, 0f), 32f, name = "Pill"),
+                t(8f, 8f, 304f, 64f, 16f, D("EEEE, d MMM yyyy"), wt = 600, col = 0xFF141414, font = "outfit"),
+            )
+        },
+        da("lcd_clock", "LCD clock", 4, 2, Clock) {
+            listOf(
+                r(10f, 14f, 300f, 132f, s(0xFFEDEDED), 34f, st = sk(4f, 0xFFFFFFFF), name = "Card").glow(0x22000000, 14f, 4f),
+                t(30f, 38f, 220f, 84f, 74f, T("hh:mm"), font = "sharetechmono", col = 0xFF111111),
+                o(256f, 58f, 14f, 14f, s(0xFFEF4A7A), name = "Dot"),
+                t(250f, 80f, 40f, 22f, 15f, T("a"), wt = 700, col = 0xFF111111, font = "inter"),
+            )
+        },
+        da("warm_stack", "Warm weather, battery and forecast", 4, 4, Weather, Battery, Date) {
+            val divider = 0x99FFFFFFL
+            listOf(
+                r(8f, 10f, 304f, 98f, lin(0xFFFF4848, 0xFFFF8A2B, 0f), 22f, name = "Weather card"),
+                sky(10f, -4f, 78f, 56f, tint = null),
+                t(18f, 54f, 70f, 22f, 15f, P("↑ "), w(WeatherField.High), wt = 700, al = L),
+                t(18f, 78f, 70f, 22f, 15f, P("↓ "), w(WeatherField.Low), wt = 700, al = L),
+                t(150f, 10f, 150f, 52f, 46f, Tmp, wt = 400, al = R),
+                t(110f, 62f, 190f, 20f, 14f, Cond, wt = 500, al = R),
+                t(110f, 82f, 190f, 18f, 11f, City, wt = 400, col = 0xE6FFFFFF, al = R),
+                r(8f, 118f, 304f, 88f, null, 20f, st = sk(2f, 0xFFFFFFFF), name = "Middle card"),
+                r(18f, 128f, 118f, 68f, lin(0xFF3FC5F0, 0xFF1D4ED8, 0f), 18f, name = "Battery tile"),
+                ic("battery", 26f, 146f, 22f, 32f, 0xCCE3F2FD),
+                t(52f, 136f, 82f, 30f, 22f, Bat, wt = 600, al = L),
+                t(52f, 164f, 82f, 18f, 11f, TextSegment.Chip(DataRef.Battery(BatteryField.Charging)), al = L),
+                t(142f, 130f, 162f, 20f, 12f, P("Sunrise at "), TextSegment.Chip(DataRef.Sun(SunField.Sunrise)), al = R),
+                t(142f, 152f, 162f, 20f, 12f, P("Sunset at "), TextSegment.Chip(DataRef.Sun(SunField.Sunset)), al = R),
+                t(142f, 174f, 162f, 20f, 12f, P("Low tonight "), w(WeatherField.Low), al = R),
+                r(8f, 216f, 304f, 96f, lin(0xFF7C9CFF, 0xFF1E3A8A, 0f), 22f, name = "Forecast card"),
+            ) + (0..4).flatMap { n ->
+                val x = 8f + n * 60.8f
+                listOfNotNull(
+                    t(x, 226f, 60.8f, 18f, 12f, D(DataFormat.withShift("EEE", n.toLong(), 'd')), wt = 700, cs = Upper),
+                    sky(x + 18f, 248f, 26f, 26f, tint = null, day = n),
+                    t(x, 280f, 60.8f, 20f, 14f, w(WeatherField.High, n), wt = 700),
+                    if (n < 4) line(x + 60.8f, 230f, 1.5f, 66f, divider) else null,
+                )
+            }
+        },
+        da("tick_ring", "Tick ring clock", 3, 3, Clock, Date, Battery) {
+            val size = 240f
+            val cx = size / 2f
+            val ticks = (0 until 60).map { i ->
+                val a = 2 * PI * i / 60 - PI / 2
+                val rr = 104f
+                val x = cx + rr * cos(a).toFloat()
+                val y = cx + rr * sin(a).toFloat()
+                r(x - 1f, y - 5f, 2f, 10f, s(0xE6FFFFFF), 1f, rot = (i * 6f), name = "Tick")
+            }
+            listOf(o(4f, 4f, 232f, 232f, s(0x33FFFFFF), name = "Face")) + ticks + listOf(
+                o(56f, 56f, 128f, 128f, null, st = sk(1f, 0xFFFFFFFF), name = "Inner ring"),
+                t(56f, 78f, 128f, 18f, 11f, D("EEE"), P(" "), D("ord:d"), font = "spacemono"),
+                t(60f, 98f, 120f, 40f, 32f, T("hh:mm"), wt = 700, font = "doto"),
+                t(56f, 142f, 128f, 18f, 11f, T("a"), font = "spacemono"),
+                t(186f, 106f, 44f, 30f, 9f, Bat, NL, P("batt."), font = "spacemono", lines = 2, al = L),
+            )
+        },
+        da("dot_matrix", "Dot matrix clock with weather", 4, 2, Clock, Weather) {
+            listOf(
+                r(4f, 20f, 312f, 120f, s(0xFFD4D4D4), 60f, name = "Card"),
+                r(4f, 20f, 66f, 120f, s(0xFFA9A9A9), 33f, name = "Side pill"),
+                sky(14f, 30f, 46f, 40f, tint = 0xFF222222),
+                t(4f, 92f, 66f, 22f, 15f, TextSegment.Chip(DataRef.Sun(SunField.Sunrise24)), col = 0xFF222222, font = "inter", wt = 300),
+                o(33f, 120f, 8f, 8f, s(0xFF222222)),
+                t(84f, 44f, 196f, 72f, 60f, T("hh:mm"), col = 0xFF141414, font = "doto", wt = 700),
+                t(278f, 46f, 30f, 18f, 11f, T("a"), col = 0xFF222222, font = "inter", al = L),
+            )
+        },
+        da("dusk_days", "Dusk weekday with five day circles", 4, 4, Date, Weather) {
+            val white = 0xFFFFFFFFL
+            listOf(
+                r(0f, 0f, 320f, 320f, lin(0xFF234A85, 0xFFC4A096, 90f), 28f, name = "Card"),
+                sky(126f, 14f, 68f, 54f, tint = null),
+                t(0f, 70f, 320f, 40f, 34f, D("EEEE"), wt = 800, font = "lexend", cs = Upper, sp = 0.06f),
+                line(159.25f, 116f, 1.5f, 24f, white),
+            ) + listOf(-2 to 0f, -1 to 30f, 1 to 30f, 2 to 0f).flatMap { (n, dy) ->
+                val cx = 160f + n * 52f + (if (n < 0) -18f else 18f)
+                val d = if (dy == 0f) 44f else 38f
+                val top = 150f + dy
+                buildList {
+                    add(o(cx - d / 2f, top, d, d, null, st = sk(1.5f, white), name = "Day ${if (n > 0) "+" else ""}$n"))
+                    add(t(cx - d / 2f, top, d, d, if (d > 40f) 16f else 13f, D(DataFormat.withShift("dd", n.toLong(), 'd')), wt = 600, font = "lexend"))
+                    add(line(cx - 0.75f, top + d + 8f, 1.5f, 34f, white))
+                    if (n > 0) {
+                        add(sky(cx - 14f, top + d + 48f, 28f, 26f, tint = null, day = n))
+                        add(t(cx - 30f, top + d + 76f, 60f, 16f, 10f, w(WeatherField.Low, n), P("/"), w(WeatherField.High, n), col = 0xE6FFFFFF))
+                    } else {
+                        add(t(cx - 30f, top + d + 50f, 60f, 18f, 12f, D(DataFormat.withShift("EEE", n.toLong(), 'd')), wt = 600, col = 0xE6FFFFFF, cs = Upper))
+                    }
+                }
+            } + listOf(
+                o(136f, 148f, 48f, 48f, s(white), name = "Today"),
+                t(136f, 148f, 48f, 48f, 18f, D("dd"), wt = 700, col = 0xFF222222, font = "lexend"),
+                line(159.25f, 204f, 1.5f, 40f, white),
+                t(100f, 248f, 120f, 44f, 40f, Tmp, wt = 500, font = "lexend"),
+                t(80f, 292f, 160f, 18f, 12f, Cond, wt = 500, cs = Upper),
             )
         },
     )

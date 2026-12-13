@@ -78,7 +78,7 @@ object ClockParts {
 // ---- Element library ---------------------------------------------------------------------------
 
 enum class ElementCategory(val label: String) {
-    Time("Time"), Date("Date"), Weather("Weather"), Calendar("Calendar"), Notes("Notes"), Music("Music"), Phone("Phone"), System("Quick settings"), Clock("Clock face"), Glass("Glass"), Art("Art icons"), Icons("Icons"),
+    Time("Time"), Date("Date"), Weather("Weather"), Calendar("Calendar"), Notes("Notes"), Music("Music"), Phone("Phone"), Sound("Sound"), System("Quick settings"), Clock("Clock face"), Glass("Glass"), Art("Art icons"), Icons("Icons"),
 }
 
 /** A ready-made piece the user drops onto the canvas. [build] makes a fresh layer at the origin. */
@@ -245,6 +245,15 @@ object Elements {
         // Date math: any date or time chip can be moved by days, hours or minutes in its chip sheet.
         add(Element("tomorrow", "Tomorrow", ElementCategory.Date) { part(ClockPart.Weekday, 160f, 36f, 28f, "shift:+1d:EEEE") })
         add(Element("yesterday", "Yesterday", ElementCategory.Date) { part(ClockPart.Weekday, 160f, 36f, 28f, "shift:-1d:EEEE") })
+        add(Element("tomorrow_short", "Tomorrow (short)", ElementCategory.Date) { part(ClockPart.Weekday, 70f, 36f, 28f, "shift:+1d:EEE") })
+        add(Element("yesterday_short", "Yesterday (short)", ElementCategory.Date) { part(ClockPart.Weekday, 70f, 36f, 28f, "shift:-1d:EEE") })
+        add(Element("day_plus2", "Day after tomorrow", ElementCategory.Date) { part(ClockPart.Weekday, 160f, 36f, 28f, "shift:+2d:EEEE") })
+        add(Element("week_names", "Next 5 day names", ElementCategory.Date) {
+            Layer.Group(
+                id = newId(), name = "Next 5 days", frame = Frame(0f, 0f, 260f, 28f), layout = GroupLayout.AutoRow(spacing = 4f),
+                children = (0..4).map { i -> text(if (i == 0) "Today" else "Day +$i", 48f, 28f, 16f, TextSegment.Chip(DataRef.Date(DataFormat.withShift("EEE", i.toLong(), 'd'))), weight = 600) },
+            )
+        })
         add(Element("hour_plus", "Hour + 1", ElementCategory.Time) { part(ClockPart.Hour, 90f, 72f, 64f, "shift:+1h:HH") })
         add(Element("minute_plus", "Minutes + 15", ElementCategory.Time) { part(ClockPart.Minute, 90f, 72f, 64f, "shift:+15m:mm") })
         add(Element("daypart", "Part of day", ElementCategory.Time) { part(ClockPart.DayPart, 180f, 36f, 28f) })
@@ -368,6 +377,7 @@ object Elements {
                 ),
             )
         })
+        addAll(SoundKit.elements())
         add(Element("hand_hour", "Hour hand", ElementCategory.Clock) { hand(ClockHand.Hour) })
         add(Element("hand_minute", "Minute hand", ElementCategory.Clock) { hand(ClockHand.Minute) })
         add(Element("hand_second", "Second hand", ElementCategory.Clock) { hand(ClockHand.Second) })

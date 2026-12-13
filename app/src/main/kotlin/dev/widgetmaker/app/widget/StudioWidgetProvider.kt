@@ -93,6 +93,23 @@ class StudioWidgetProvider : AppWidgetProvider() {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, volume, AudioManager.FLAG_SHOW_UI)
             return
         }
+        when (cmd) {
+            MediaCommand.RingUp, MediaCommand.RingDown -> {
+                runCatching { audio.adjustStreamVolume(AudioManager.STREAM_RING, if (cmd == MediaCommand.RingUp) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }
+                return
+            }
+            MediaCommand.SoundMode -> {
+                // Sound → Vibrate → Silent → Sound. Some phones only allow Silent with Do Not Disturb access; then it goes back to Sound.
+                val next = when (audio.ringerMode) {
+                    AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
+                    AudioManager.RINGER_MODE_VIBRATE -> AudioManager.RINGER_MODE_SILENT
+                    else -> AudioManager.RINGER_MODE_NORMAL
+                }
+                runCatching { audio.ringerMode = next }.onFailure { runCatching { audio.ringerMode = AudioManager.RINGER_MODE_NORMAL } }
+                return
+            }
+            else -> Unit
+        }
         val code = when (cmd) {
             MediaCommand.Next -> KeyEvent.KEYCODE_MEDIA_NEXT
             MediaCommand.Previous -> KeyEvent.KEYCODE_MEDIA_PREVIOUS

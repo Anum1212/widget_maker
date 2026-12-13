@@ -18,7 +18,12 @@ enum class GaugeSource(
     Storage("Storage", DataRef.Device(DeviceField.StoragePercent), 0f, 100f, "storage", false),
     Earbuds("Earbuds", DataRef.Device(DeviceField.BtBattery), 0f, 100f, "headphones", true),
     PhoneTemp("Phone heat", DataRef.Device(DeviceField.PhoneTemp), 20f, 50f, "thermometer", false),
+    MediaVolume("Media volume", DataRef.Device(DeviceField.MediaVolume), 0f, 100f, "volume_up", true),
+    RingVolume("Ring volume", DataRef.Device(DeviceField.RingVolume), 0f, 100f, "bell", true),
+    Brightness("Brightness", DataRef.Device(DeviceField.Brightness), 0f, 100f, "brightness", true),
     Daylight("Daylight", DataRef.Sun(SunField.DayProgress), 0f, 100f, "sun", true);
+
+    val target: GaugeTarget get() = GaugeTarget(label, ref, min, max, icon, higherIsBetter)
 
     val hint: String
         get() = when (this) {
@@ -28,12 +33,29 @@ enum class GaugeSource(
             Earbuds -> "Battery of connected earbuds or headphones"
             PhoneTemp -> "How warm the phone is, 20 to 50 °C"
             Daylight -> "How much of today's daylight has passed"
+            MediaVolume -> "Music and video volume"
+            RingVolume -> "Ringtone volume"
+            Brightness -> "Screen brightness"
         }
 
     companion object {
         fun of(ref: DataRef): GaugeSource? = entries.firstOrNull { it.ref == ref }
     }
 }
+
+/** Everything a gauge design needs to show one value: what it reads, its range, its name and icon. */
+data class GaugeTarget(
+    val label: String,
+    val ref: DataRef,
+    val min: Float,
+    val max: Float,
+    val icon: String,
+    val higherIsBetter: Boolean,
+    /** Put after the number ("d" for days). */
+    val suffix: String = "",
+    /** Shown in place of the label text, when the name is itself live (a countdown's event). */
+    val labelChip: TextSegment? = null,
+)
 
 object Gauge {
     const val PACK = "Gauges"
@@ -50,7 +72,9 @@ object Gauge {
      * Traffic-light colors as two rules: from 40 % of the range it turns [mid], above 75 % [top].
      * The layer's own fill is the color below 40 %. For a battery that is red / orange / green.
      */
-    fun levelRules(src: GaugeSource, mid: Long = ORANGE, top: Long = GREEN): List<VisualRule> {
+    fun levelRules(src: GaugeSource, mid: Long = ORANGE, top: Long = GREEN): List<VisualRule> = levelRules(src.target, mid, top)
+
+    fun levelRules(src: GaugeTarget, mid: Long = ORANGE, top: Long = GREEN): List<VisualRule> {
         fun at(p: Float) = (src.min + (src.max - src.min) * p).toDouble()
         return listOf(
             VisualRule(MID, Condition.Compare(src.ref, CompareOp.GreaterOrEqual, Operand.Number(at(0.40f))), listOf(Effect.SetFill(Fill.Solid(Argb.hex(mid))))),
@@ -58,17 +82,27 @@ object Gauge {
         )
     }
 
+    fun retarget(project: WidgetProject, from: GaugeSource, to: GaugeSource): WidgetProject = retarget(project, from.target, to.target)
+    fun retargetLayer(l: Layer, from: GaugeSource, to: GaugeSource): Layer = retargetLayer(l, from.target, to.target)
+
+    /** A gauge counting down to [event] in days, hours or minutes. */
+    fun countdown(event: CountdownEvent, field: CountdownField, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): GaugeTarget {
+        val (lo, hi) = Countdowns.range(field, event, now)
+        val suffix = when (field) { CountdownField.Days -> "d"; CountdownField.Hours -> "h"; CountdownField.Minutes -> "m"; else -> "" }
+        return GaugeTarget(event.name, DataRef.Countdown(event, field), lo, hi, "hourglass", true, suffix, TextSegment.Chip(DataRef.Countdown(event, CountdownField.Name)))
+    }
+
     /** Points every part of [project] that shows [from] at [to]: gauges, numbers, labels, icons, color rules. */
-    fun retarget(project: WidgetProject, from: GaugeSource, to: GaugeSource): WidgetProject {
+    fun retarget(project: WidgetProject, from: GaugeTarget, to: GaugeTarget): WidgetProject {
         if (from == to) return project
         val flip = from.higherIsBetter != to.higherIsBetter
         return project.copy(name = project.name.replace(from.label, to.label), layers = project.layers.map { retarget(it, from, to, flip) })
     }
 
     /** One layer (and its children): what [retarget] does to a whole design. */
-    fun retargetLayer(l: Layer, from: GaugeSource, to: GaugeSource): Layer = retarget(l, from, to, from.higherIsBetter != to.higherIsBetter)
+    fun retargetLayer(l: Layer, from: GaugeTarget, to: GaugeTarget): Layer = retarget(l, from, to, from.higherIsBetter != to.higherIsBetter)
 
-    private fun retarget(l: Layer, from: GaugeSource, to: GaugeSource, flip: Boolean): Layer {
+    private fun retarget(l: Layer, from: GaugeTarget, to: GaugeTarget, flip: Boolean): Layer {
         // Level rules swap their low and high colors when "more" turns from good to bad.
         val top = l.rules.firstOrNull { it.id == TOP }
         val topFill = (top?.effects?.firstOrNull() as? Effect.SetFill)?.fill
@@ -82,10 +116,10 @@ object Gauge {
             is Layer.Text -> l.copy(
                 content = l.content.map { seg ->
                     when (seg) {
-                        is TextSegment.Chip -> if (seg.data == from.ref) TextSegment.Chip(to.ref) else seg
-                        is TextSegment.Plain -> if (seg.text.equals(from.label, ignoreCase = true)) TextSegment.Plain(to.label) else seg
+                        is TextSegment.Chip -> if (seg.data == from.ref) listOf(TextSegment.Chip(to.ref)) + to.suffix.takeIf { it.isNotEmpty() }?.let { listOf(TextSegment.Plain(it)) }.orEmpty() else listOf(seg)
+                        is TextSegment.Plain -> if (!seg.text.equals(from.label, ignoreCase = true)) listOf(seg) else listOf(to.labelChip ?: TextSegment.Plain(to.label))
                     }
-                },
+                }.flatten(),
                 style = l.style.copy(fill = if (top != null) lowSwap(l.style.fill) else l.style.fill),
             )
             is Layer.Icon -> if (l.icon == from.icon) l.copy(icon = to.icon, fill = if (top != null) lowSwap(l.fill) else l.fill) else l
@@ -104,7 +138,7 @@ object Gauge {
         else -> null
     }
 
-    private fun move(c: Condition, from: GaugeSource, to: GaugeSource): Condition = when (c) {
+    private fun move(c: Condition, from: GaugeTarget, to: GaugeTarget): Condition = when (c) {
         is Condition.Compare -> if (c.data != from.ref) c else {
             val v = (c.value as? Operand.Number)?.value
             val scaled = v?.let { to.min + (it - from.min) / (from.max - from.min) * (to.max - to.min) }

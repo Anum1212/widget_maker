@@ -70,13 +70,16 @@ val TimeStyles: List<Pair<String, String>> = listOf(
 /** Forecast days a weather value or icon can show; the weather source fetches five. */
 val ForecastDays: List<Pair<Int, String>> = listOf(0 to "Today", 1 to "Tmrw", 2 to "+2", 3 to "+3", 4 to "+4")
 
+/** Quick picks for a day-based chip: how many days from today. */
+val WhichDay: List<Pair<Long, String>> = listOf(-1L to "Yesterday", 0L to "Today", 1L to "Tomorrow", 2L to "+2 days", 3L to "+3", 4L to "+4", 5L to "+5", 6L to "+6", 7L to "Next week")
+
 val DateStyles: List<String> = listOf(
     "EEE, MMM d", "EEEE", "EEEE, MMMM d", "MMM d", "d MMM yyyy",
     "dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd", "d", "MMMM", "EEE",
 )
 
 /** Format and source settings for one data chip. Changes apply live. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> Unit) {
     val data = LocalDataSnapshot.current
@@ -129,6 +132,20 @@ fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> 
                         label = { Text("Custom format") }, singleLine = true,
                         supportingText = { Text("dd day · MM month · yy or yyyy year · HH hour (24h) · hh hour (12h) · mm minutes · a AM/PM · EEE weekday · MMM month name. Any other mark, like / . - or a space, is kept; put words in 'quotes'.") },
                     )
+                    // Which day a day-based chip (weekday name, day, date) shows: one tap for yesterday, tomorrow or a few days ahead.
+                    if (r is DataRef.Date && (unit == 'd' || shiftN == 0L)) {
+                        Text("Which day", style = MaterialTheme.typography.labelLarge)
+                        (androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WhichDay.forEach { (n, name) ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = (if (unit == 'd') shiftN else 0L) == n,
+                                    onClick = { set(keep(r, n, 'd')) },
+                                    label = { Text(name) },
+                                )
+                            }
+                        }
+                    }
                     // Date math: show the time some minutes, hours, days, months or years from now (or before, with a minus).
                     Text("Move by", style = MaterialTheme.typography.labelLarge)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -186,6 +203,12 @@ fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> 
                     SunSource()
                 }
                 DataRef.ScreenTime -> ScreenTimeSource()
+                is DataRef.Countdown -> {
+                    // Same event, other parts: days, hours, minutes, all of it, its name or its date.
+                    StyleGrid(dev.widgetmaker.model.CountdownField.entries.map { r.copy(field = it) to it.label }, r, data) { set(it) }
+                    CountdownEventEditor(r.event) { e -> set(r.copy(event = e)) }
+                    Text("Changing the event here changes it everywhere in this widget.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

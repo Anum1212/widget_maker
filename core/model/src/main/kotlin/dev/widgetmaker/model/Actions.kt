@@ -32,7 +32,8 @@ sealed interface TapAction {
 }
 
 @Serializable
-enum class MediaCommand { PlayPause, Next, Previous, VolumeUp, VolumeDown, Mute }
+/** [RingUp]/[RingDown] move the ringtone volume; [SoundMode] steps Sound → Vibrate → Silent → Sound. */
+enum class MediaCommand { PlayPause, Next, Previous, VolumeUp, VolumeDown, Mute, RingUp, RingDown, SoundMode }
 
 @Serializable
 enum class SystemTarget(val label: String) {

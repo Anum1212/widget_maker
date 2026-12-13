@@ -75,6 +75,8 @@ import dev.widgetmaker.model.SmartCompose
 import dev.widgetmaker.model.Template
 import dev.widgetmaker.model.Gauge
 import dev.widgetmaker.model.GaugeSource
+import dev.widgetmaker.model.Countdowns
+import dev.widgetmaker.editor.text.CountdownDialog
 import androidx.compose.foundation.clickable
 import dev.widgetmaker.model.Templates
 import dev.widgetmaker.model.Topic
@@ -102,6 +104,8 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
     var exporting by remember { mutableStateOf<ProjectSummary?>(null) }
     // A gauge waiting for "what should it show?": the design, and whether it goes to the home screen.
     var gaugeFor by remember { mutableStateOf<Pair<Template, Boolean>?>(null) }
+    // A countdown design, or a gauge set to count down, waiting for its event. The flag: the gauge asks for days, hours or minutes.
+    var countdownFor by remember { mutableStateOf<Triple<Template, Boolean, Boolean>?>(null) }
     fun addToHome(t: Template, p: WidgetProject) = scope.launch {
         val id = library.create(p, fromTemplate = true)
         onPin(id)
@@ -154,8 +158,8 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
             DesignCard(
                 t, previews.getValue(t.key),
                 // A gauge first asks what it should show.
-                onEdit = { if (Gauge.isGauge(t)) gaugeFor = t to false else scope.launch { onOpen(library.create(t.build(), fromTemplate = true)) } },
-                onPin = { if (Gauge.isGauge(t)) gaugeFor = t to true else addToHome(t, t.build()) },
+                onEdit = { if (Gauge.isGauge(t)) gaugeFor = t to false else if (t.pack == "Countdown") countdownFor = Triple(t, false, false) else scope.launch { onOpen(library.create(t.build(), fromTemplate = true)) } },
+                onPin = { if (Gauge.isGauge(t)) gaugeFor = t to true else if (t.pack == "Countdown") countdownFor = Triple(t, true, false) else addToHome(t, t.build()) },
             )
         }
 
@@ -296,8 +300,17 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
 
     WeatherSetup()
 
+    countdownFor?.let { (t, pin, gauge) ->
+        CountdownDialog(askUnit = gauge, onDismiss = { countdownFor = null }) { event, unit ->
+            countdownFor = null
+            val base = t.build()
+            val p = if (gauge) Gauge.retarget(base, GaugeSource.Battery.target, Gauge.countdown(event, unit))
+                else Countdowns.events(base).firstOrNull()?.let { Countdowns.move(base, it, event) } ?: base
+            if (pin) addToHome(t, p) else scope.launch { onOpen(library.create(p, fromTemplate = true)) }
+        }
+    }
     gaugeFor?.let { (t, pin) ->
-        GaugeSourceDialog(onDismiss = { gaugeFor = null }) { to ->
+        GaugeSourceDialog(onDismiss = { gaugeFor = null }, onCountdown = { gaugeFor = null; countdownFor = Triple(t, pin, true) }) { to ->
             gaugeFor = null
             val p = Gauge.retarget(t.build(), GaugeSource.Battery, to)
             if (pin) addToHome(t, p) else scope.launch { onOpen(library.create(p, fromTemplate = true)) }
@@ -420,7 +433,7 @@ private fun ago(ms: Long): String {
 
 /** The tabs over the grid: everything, your own widgets, then one per topic. */
 enum class GalleryTab(val label: String, val topic: Topic?, val pack: String? = null) {
-    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"), Glass("Glass", null, "Glass"), Mono("Mono", null, "Mono"), Neon("Neon", null, "Neon"), Type("Type", null, "Type"), Phone("Phone", null, "Phone"), Daily("Daily", null, "Daily"), Gauges("Gauges", null, "Gauges"),
+    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"), Glass("Glass", null, "Glass"), Mono("Mono", null, "Mono"), Neon("Neon", null, "Neon"), Type("Type", null, "Type"), Phone("Phone", null, "Phone"), Daily("Daily", null, "Daily"), Gauges("Gauges", null, "Gauges"), Countdown("Countdown", null, "Countdown"), Sound("Sound", null, "Sound"),
     Clock("Clock", Topic.Clock), Date("Date", Topic.Date), Weather("Weather", Topic.Weather), Sun("Sun & moon", Topic.Day),
     Notes("Notes", Topic.Notes), Calendar("Calendar", Topic.Calendar), Battery("Battery", Topic.Battery),
     Music("Music", Topic.Music),
@@ -479,7 +492,7 @@ private fun SearchBar(text: String, onChange: (String) -> Unit, onClose: () -> U
 
 /** "What should it show?" for a gauge design: battery, RAM, storage, earbuds, phone heat or daylight. */
 @Composable
-private fun GaugeSourceDialog(onDismiss: () -> Unit, onPick: (GaugeSource) -> Unit) {
+private fun GaugeSourceDialog(onDismiss: () -> Unit, onCountdown: () -> Unit, onPick: (GaugeSource) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("What should it show?") },
@@ -493,6 +506,12 @@ private fun GaugeSourceDialog(onDismiss: () -> Unit, onPick: (GaugeSource) -> Un
                         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                 }
+                androidx.compose.material3.ListItem(
+                    headlineContent = { Text("Countdown") },
+                    supportingContent = { Text("Days, hours or minutes to an event you pick") },
+                    modifier = Modifier.clickable { onCountdown() },
+                    colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
             }
         },
         confirmButton = {},

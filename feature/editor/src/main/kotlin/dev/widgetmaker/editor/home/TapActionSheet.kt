@@ -27,6 +27,9 @@ import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -80,6 +83,9 @@ fun TapAction?.describe(appLabel: (String) -> String = { it }): String = when (t
         MediaCommand.VolumeUp -> "Volume up"
         MediaCommand.VolumeDown -> "Volume down"
         MediaCommand.Mute -> "Mute / unmute"
+        MediaCommand.RingUp -> "Ring volume up"
+        MediaCommand.RingDown -> "Ring volume down"
+        MediaCommand.SoundMode -> "Sound, vibrate or silent"
     }
     TapAction.OpenEditor -> "Opens Widget Studio"
     TapAction.OpenNote -> "Opens the note"
@@ -144,6 +150,9 @@ fun TapActionSheet(layer: Layer, vm: EditorViewModel, onDismiss: () -> Unit) {
             Option(Icons.Rounded.VolumeUp, "Volume up", null, current == TapAction.Media(MediaCommand.VolumeUp)) { set(TapAction.Media(MediaCommand.VolumeUp)) }
             Option(Icons.Rounded.VolumeDown, "Volume down", null, current == TapAction.Media(MediaCommand.VolumeDown)) { set(TapAction.Media(MediaCommand.VolumeDown)) }
             Option(Icons.Rounded.VolumeOff, "Mute / unmute", null, current == TapAction.Media(MediaCommand.Mute)) { set(TapAction.Media(MediaCommand.Mute)) }
+            Option(Icons.Rounded.NotificationsActive, "Ring volume up", null, current == TapAction.Media(MediaCommand.RingUp)) { set(TapAction.Media(MediaCommand.RingUp)) }
+            Option(Icons.Rounded.Notifications, "Ring volume down", null, current == TapAction.Media(MediaCommand.RingDown)) { set(TapAction.Media(MediaCommand.RingDown)) }
+            Option(Icons.Rounded.Vibration, "Sound \u2192 vibrate \u2192 silent", "Each tap moves to the next mode", current == TapAction.Media(MediaCommand.SoundMode)) { set(TapAction.Media(MediaCommand.SoundMode)) }
             Option(Icons.Rounded.FlashlightOn, "Flashlight on / off", null, current == TapAction.Flashlight) { set(TapAction.Flashlight) }
             Option(
                 Icons.Rounded.Settings, "Open a phone setting",

@@ -38,6 +38,7 @@ import dev.widgetmaker.model.Layer
 import dev.widgetmaker.model.TextCase
 import dev.widgetmaker.model.TextStyleSpec
 import dev.widgetmaker.model.WidgetProject
+import dev.widgetmaker.model.countdownEvents
 import dev.widgetmaker.model.geometry.Frame
 import dev.widgetmaker.render.BundledFonts
 import dev.widgetmaker.render.DefaultRenderAssets
@@ -58,7 +59,15 @@ fun TextPanel(layer: Layer.Text, tab: TextTab, project: WidgetProject, vm: Edito
     when (tab) {
         TextTab.Text -> key(layer.id) {
             ChipTextField(
-                layer.content, { segs -> vm.editSelected("content") { (it as Layer.Text).copy(content = segs) } }, focusRequest,
+                layer.content, { segs ->
+                    val before = layer.content.countdownEvents()
+                    val after = segs.countdownEvents()
+                    vm.editSelected("content") { (it as Layer.Text).copy(content = segs) }
+                    // A countdown's event changed in this text: every other chip and gauge in the widget follows.
+                    val gone = before - after.toSet()
+                    val came = after - before.toSet()
+                    if (gone.size == 1 && came.size == 1) vm.editProject("countdown") { dev.widgetmaker.model.Countdowns.move(it, gone[0], came[0]) }
+                }, focusRequest,
                 extraData = dev.widgetmaker.model.DataUsage.toggleKeys(project).map { dev.widgetmaker.model.DataRef.WidgetState(it) },
             )
         }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.WbTwilight
@@ -107,6 +108,7 @@ fun DataRef.chipColor(): Color = when (this) {
     is DataRef.Alarm -> StudioColors.ChipTime
     is DataRef.Sun -> StudioColors.ChipWeather
     DataRef.ScreenTime -> StudioColors.ChipSteps
+    is DataRef.Countdown -> StudioColors.ChipCalendar
 }
 
 fun DataRef.icon(): ImageVector = when (this) {
@@ -122,6 +124,7 @@ fun DataRef.icon(): ImageVector = when (this) {
     is DataRef.Alarm -> Icons.Rounded.Alarm
     is DataRef.Sun -> Icons.Rounded.WbTwilight
     DataRef.ScreenTime -> Icons.Rounded.PhoneAndroid
+    is DataRef.Countdown -> Icons.Rounded.HourglassBottom
 }
 
 private class ChipTransformation(private val chips: List<DataRef>, private val data: DataSnapshot) : VisualTransformation {
@@ -165,6 +168,9 @@ val InsertableData: List<DataRef> = listOf(
     DataRef.Calendar(CalendarField.When),
     DataRef.Weather(WeatherField.Condition),
     DataRef.Date("EEEE"),
+    DataRef.Date("EEE"),
+    DataRef.Date("shift:+1d:EEEE"),
+    DataRef.Date("shift:+1d:EEE"),
     DataRef.Date("MMMM"),
     DataRef.Date("yyyy"),
     DataRef.NowPlaying(MediaField.Position),
@@ -174,6 +180,8 @@ val InsertableData: List<DataRef> = listOf(
     DataRef.Sun(dev.widgetmaker.model.SunField.Sunset),
     DataRef.Sun(dev.widgetmaker.model.SunField.DaylightLeft),
     DataRef.ScreenTime,
+    DataRef.Countdown(dev.widgetmaker.model.CountdownEvent.newYear(), dev.widgetmaker.model.CountdownField.Left),
+    DataRef.Countdown(dev.widgetmaker.model.CountdownEvent.newYear(), dev.widgetmaker.model.CountdownField.Days),
 )
 
 /**

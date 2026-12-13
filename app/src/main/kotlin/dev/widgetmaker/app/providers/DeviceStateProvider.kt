@@ -47,11 +47,29 @@ class DeviceStateProvider(private val context: Context) {
             runCatching { context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled }.getOrNull()?.let { put(DeviceField.BluetoothOn, bool(it)) }
             put(DeviceField.BluetoothAudio, DataValue(bluetoothAudioName()))
             putAll(memoryAndStorage())
+            putAll(levels())
             phoneTemperature()?.let { put(DeviceField.PhoneTemp, DataValue("${it.toInt()}°", number = it)) }
             put(DeviceField.WifiName, DataValue(wifiName()))
             val (btName, btBattery) = bluetoothDevice()
             put(DeviceField.BtName, DataValue(btName))
             put(DeviceField.BtBattery, btBattery?.let { DataValue("$it%", number = it.toDouble()) } ?: DataValue(""))
+        }
+    }
+
+    /**
+     * Media and ring volume as a share of their own maximum, and screen brightness from its
+     * setting. Brightness is stored 0 to 255 on most phones; the slider position is close to that share.
+     */
+    private fun levels(): Map<DeviceField, DataValue> = buildMap {
+        fun pct(v: Int) = DataValue("$v%", number = v.toDouble())
+        runCatching {
+            val audio = context.getSystemService(AudioManager::class.java)
+            fun level(stream: Int) = audio.getStreamMaxVolume(stream).takeIf { it > 0 }?.let { (audio.getStreamVolume(stream) * 100f / it).roundToInt() }
+            level(AudioManager.STREAM_MUSIC)?.let { put(DeviceField.MediaVolume, pct(it)) }
+            level(AudioManager.STREAM_RING)?.let { put(DeviceField.RingVolume, pct(it)) }
+        }
+        runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) }.getOrNull()?.let {
+            put(DeviceField.Brightness, pct((it * 100f / 255f).roundToInt().coerceIn(0, 100)))
         }
     }
 
@@ -161,6 +179,7 @@ class DeviceStateProvider(private val context: Context) {
             "android.os.action.POWER_SAVE_MODE_CHANGED",
             "android.app.action.INTERRUPTION_FILTER_CHANGED",
             "android.media.RINGER_MODE_CHANGED",
+            "android.media.VOLUME_CHANGED_ACTION",
             "android.location.MODE_CHANGED",
             // Wi-Fi network joined or left, Bluetooth devices connecting and their battery reports.
             "android.net.wifi.STATE_CHANGE",

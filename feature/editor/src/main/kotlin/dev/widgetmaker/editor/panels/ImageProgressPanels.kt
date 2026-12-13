@@ -38,6 +38,9 @@ import dev.widgetmaker.model.ProgressStyle
 import dev.widgetmaker.model.ProgressPattern
 import dev.widgetmaker.model.Gauge
 import dev.widgetmaker.model.GaugeSource
+import dev.widgetmaker.model.CountdownEvent
+import dev.widgetmaker.model.CountdownField
+import dev.widgetmaker.model.Countdowns
 import dev.widgetmaker.model.hasLevels
 import dev.widgetmaker.model.ShapeSpec
 import dev.widgetmaker.model.WeatherField
@@ -135,6 +138,9 @@ private val ProgressSources = listOf<Pair<DataRef, String>>(
     DataRef.Device(dev.widgetmaker.model.DeviceField.RamPercent) to "RAM",
     DataRef.Device(dev.widgetmaker.model.DeviceField.StoragePercent) to "Storage",
     DataRef.Device(dev.widgetmaker.model.DeviceField.BtBattery) to "Earbuds",
+    DataRef.Device(dev.widgetmaker.model.DeviceField.MediaVolume) to "Media vol",
+    DataRef.Device(dev.widgetmaker.model.DeviceField.RingVolume) to "Ring vol",
+    DataRef.Device(dev.widgetmaker.model.DeviceField.Brightness) to "Brightness",
 )
 
 @Composable
@@ -159,6 +165,19 @@ fun ProgressPanel(layer: Layer.Progress, tab: ProgressTab, state: EditorState, v
                         it.copy(source = src, min = lo, max = hi)
                     }
                 }
+            }
+            // Or a countdown to an event: days fill from now to the day, hours over a day, minutes over an hour.
+            val cd = layer.source as? DataRef.Countdown
+            Text("Or count down to an event", style = MaterialTheme.typography.labelLarge)
+            Segmented(listOf<Pair<CountdownField?, String>>(CountdownField.Days to "Days", CountdownField.Hours to "Hours", CountdownField.Minutes to "Minutes"), cd?.field) { f ->
+                if (f != null) edit(null) {
+                    val e = cd?.event ?: Countdowns.events(state.project).firstOrNull() ?: CountdownEvent.newYear()
+                    val (lo, hi) = Countdowns.range(f, e)
+                    it.copy(source = DataRef.Countdown(e, f), min = lo, max = hi, rules = it.rules.filterNot { r -> r.id.startsWith("lvl-") })
+                }
+            }
+            if (cd != null) {
+                dev.widgetmaker.editor.text.CountdownEventEditor(cd.event) { e -> vm.editProject("countdown") { Countdowns.move(it, cd.event, e) } }
             }
             LabeledSlider("Empty at", layer.min, -50f..100f, { v -> edit("min") { it.copy(min = v.coerceAtMost(it.max - 1f)) } })
             LabeledSlider("Full at", layer.max, -40f..(if (layer.source == DataRef.Steps) 30000f else 150f), { v -> edit("max") { it.copy(max = v.coerceAtLeast(it.min + 1f)) } })
