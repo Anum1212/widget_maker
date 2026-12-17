@@ -37,7 +37,7 @@ internal object Digital {
     private const val CARD = 0xFF24252D
 
     private fun dg(key: String, title: String, cols: Int, rows: Int, vararg topics: Topic, build: () -> List<Layer>) =
-        MixKit.Design(key, title, cols, rows, topics.toSet(), pack = "Digital", build = build)
+        MixKit.Design(key, title, cols, rows, topics.toSet(), pack = when { key.startsWith("glass_") -> "Glass"; Topic.Notes in topics -> "Notes"; else -> "Digital" }, keyPrefix = "di", build = build)
 
     /** A fill that changes color at [at] (0–1) along [angle]: 0° left to right, 90° top to bottom. */
     private fun hard(a: Long, b: Long, at: Float, angle: Float) = Fill.Linear(

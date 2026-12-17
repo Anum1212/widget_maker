@@ -8,7 +8,7 @@ object WidgetSettings {
     private fun prefs(c: Context) = c.getSharedPreferences("widget_instances", Context.MODE_PRIVATE)
 
     fun scaleMode(c: Context, id: Int): ScaleMode =
-        prefs(c).getString("scale_$id", null)?.let { runCatching { ScaleMode.valueOf(it) }.getOrNull() } ?: ScaleMode.Fit
+        prefs(c).getString("scale_$id", null)?.let { runCatching { ScaleMode.valueOf(it) }.getOrNull() } ?: ScaleMode.Stretch
 
     fun setScaleMode(c: Context, id: Int, mode: ScaleMode) = prefs(c).edit().putString("scale_$id", mode.name).apply()
 

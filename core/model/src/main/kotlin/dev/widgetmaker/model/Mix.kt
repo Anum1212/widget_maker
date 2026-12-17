@@ -109,8 +109,8 @@ internal object MixKit {
         id = newId(), name = name, width = cols * WidgetSize.CELL, height = rows * WidgetSize.CELL, gridColumns = cols, gridRows = rows, layers = layers,
     )
 
-    class Design(val key: String, val title: String, val cols: Int, val rows: Int, val topics: Set<Topic>, val pack: String = "Mix", val build: () -> List<Layer>) {
-        private val prefix = if (pack == "Mix") "mx" else pack.lowercase().take(2)
+    class Design(val key: String, val title: String, val cols: Int, val rows: Int, val topics: Set<Topic>, val pack: String = "Mix", keyPrefix: String? = null, val build: () -> List<Layer>) {
+        private val prefix = keyPrefix ?: if (pack == "Mix") "mx" else pack.lowercase().take(2)
         fun template() = Template("${prefix}_$key", title, pack, cols, rows, { project(title, cols, rows, build()) }, pack = pack, topics = topics)
     }
 

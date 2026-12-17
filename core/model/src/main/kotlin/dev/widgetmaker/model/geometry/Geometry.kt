@@ -20,6 +20,8 @@ data class Frame(
     val width: Float,
     val height: Float,
     val rotation: Float = 0f,
+    /** Drawn upside down, as in a mirror below it (a reflection). */
+    val flipY: Boolean = false,
 ) {
     val centerX: Float get() = x + width / 2f
     val centerY: Float get() = y + height / 2f

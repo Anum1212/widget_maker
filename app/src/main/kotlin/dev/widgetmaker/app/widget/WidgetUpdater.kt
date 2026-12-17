@@ -118,7 +118,8 @@ object WidgetUpdater {
             val memory = FlipMemory(app)
             val prev = synchronized(lastShown) { lastShown[id] }?.takeIf { it.first == project }?.second ?: memory.recall(id, project, data)
             val flipping = if (!force && prev != null) Flips.changed(project, prev, data) else emptySet()
-            val views = build(app, id, project, data, renderer, mode, sizes, prev, flipping)
+            // Cropped to what it draws, so empty space around a small card doesn't keep it small.
+            val views = build(app, id, dev.widgetmaker.model.WidgetSize.trimmed(project), data, renderer, mode, sizes, prev, flipping)
             synchronized(lastShown) { lastShown[id] = project to data }
             memory.remember(id, project, data)
             mgr.updateAppWidget(id, views)
@@ -150,12 +151,21 @@ object WidgetUpdater {
     private fun build(
         context: Context, id: Int, project: WidgetProject, data: DataSnapshot,
         renderer: WidgetRenderer, mode: ScaleMode, sizes: List<SizeF>,
-        old: DataSnapshot? = null, flipping: Set<String> = emptySet(),
+        old: DataSnapshot? = null, flipping: Set<String> = emptySet(), variants: Int = sizes.size,
     ): RemoteViews {
+        if (mode == ScaleMode.Stretch) {
+            // Each size gets the design spread out to its own shape, then drawn to fit.
+            fun one(s: SizeF) = build(context, id, dev.widgetmaker.model.WidgetSize.stretchTo(project, s.width / s.height), data, renderer, ScaleMode.Fit, listOf(s), old, flipping, variants = sizes.size)
+            return when {
+                sizes.size == 1 -> one(sizes.single())
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> RemoteViews(sizes.associateWith { one(it) })
+                else -> RemoteViews(one(sizes[1]), one(sizes[0]))
+            }
+        }
         val density = context.resources.displayMetrics.density
         // RemoteViews limit: about 1.5× the screen in bitmap memory, across all variants together.
         val dm = context.resources.displayMetrics
-        val budget = ((dm.widthPixels.toLong() * dm.heightPixels * 1.2) / sizes.size).toInt().coerceIn(200_000, 1_200_000)
+        val budget = ((dm.widthPixels.toLong() * dm.heightPixels * 1.2) / variants).toInt().coerceIn(200_000, 1_200_000)
         // Chosen tap actions first, then automatic ones (a clock opens the alarms, a date the calendar…).
         val chosen = TapTargets.collect(project, data).take(MAX_TAP_SLOTS)
         val targets = TapTargets.automatic(project, data).take(MAX_TAP_SLOTS - chosen.size) + chosen

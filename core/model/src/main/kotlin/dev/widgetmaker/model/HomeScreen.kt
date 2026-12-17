@@ -13,6 +13,8 @@ enum class ScaleMode {
     Fit,
     /** Fills the whole area, trimming the overflow on two sides. */
     Fill,
+    /** Spreads the design out to the area's shape: backgrounds stretch, everything else moves apart. */
+    Stretch,
 }
 
 /** Where the design lands in a w×h px area: px = offset + designUnit * scale. */
@@ -23,7 +25,7 @@ data class Placement(val scale: Float, val offsetX: Float, val offsetY: Float) {
         fun compute(mode: ScaleMode, designW: Float, designH: Float, w: Float, h: Float): Placement {
             val sx = w / designW
             val sy = h / designH
-            val s = if (mode == ScaleMode.Fit) min(sx, sy) else max(sx, sy)
+            val s = if (mode == ScaleMode.Fill) max(sx, sy) else min(sx, sy)
             return Placement(s, (w - designW * s) / 2f, (h - designH * s) / 2f)
         }
     }

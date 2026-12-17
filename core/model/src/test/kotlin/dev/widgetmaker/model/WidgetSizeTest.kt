@@ -14,7 +14,7 @@ class WidgetSizeTest {
         assertEquals(320f, p.height, 0.01f)
         assertEquals(1, p.gridColumns)
         assertEquals(4, p.gridRows)
-        assertEquals(320f, WidgetSize.blank(9, 0).width, 0.01f) // clamped to 4×1
+        assertEquals(480f, WidgetSize.blank(9, 0).width, 0.01f) // clamped to 6×1
     }
 
     @Test
@@ -28,7 +28,31 @@ class WidgetSizeTest {
         val r = q.layers[1].frame
         assertEquals(40f, r.width, 0.01f)
         assertEquals(40f, r.height, 0.01f)
-        assertEquals(120f, r.x, 0.01f) // center 280 → 140, so x 120
+        assertEquals(100f, r.x, 0.01f) // near the right edge: keeps its 20 gap
         assertEquals(60f, r.y, 0.01f) // height didn't change
+    }
+
+    @Test
+    fun stretchingKeepsOverlappingLayersTogether() {
+        val p = Templates.gallery.first { it.key == "da_week_weather" }.build()
+        val q = WidgetSize.stretchTo(p, 1.5f)
+        assertEquals(p.height * 1.5f, q.width, 0.01f)
+        fun dx(name: String) = q.layers.first { it.name == name }.frame.x - p.layers.first { it.name == name }.frame.x
+        assertEquals(dx("Face"), dx("Time box"), 0.01f)
+        assertEquals(0f, dx("Face"), 0.01f) // the clock hugs the left edge, like the card's cutout
+        assertEquals(p.height * 1.5f - p.width, dx("Today"), 0.01f) // today sits at the right edge
+    }
+
+    @Test
+    fun trimmingDropsEmptySpace() {
+        val small = shape(Frame(100f, 50f, 60f, 40f))
+        val p = WidgetProject(id = "p", width = 320f, height = 160f, layers = listOf(small))
+        val q = WidgetSize.trimmed(p)
+        assertEquals(72f, q.width, 0.01f)
+        assertEquals(52f, q.height, 0.01f)
+        assertEquals(Frame(6f, 6f, 60f, 40f), q.layers[0].frame)
+        // A design that already fills its canvas stays as it is.
+        val full = WidgetProject(id = "f", width = 160f, height = 160f, layers = listOf(shape(Frame(0f, 0f, 160f, 160f))))
+        assertEquals(full, WidgetSize.trimmed(full))
     }
 }

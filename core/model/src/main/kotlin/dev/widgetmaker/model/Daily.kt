@@ -78,7 +78,9 @@ internal object DailySet {
             val pale = 0xFFE6ECEFL
             val cell = 272f / 7f
             val header = listOf(
-                r(24f, 8f, 288f, 262f, s(WHITE), 26f, sh = true, name = "Card"),
+                r(24f, 8f, 288f, 262f, s(WHITE), 26f, sh = true, name = "Card").copy(
+                    booleanOps = listOf(BooleanOp(PathOp.Cutout, ShapeSpec.Ellipse, Frame(-30f, 180f, 136f, 136f))),
+                ),
                 r(32f, 16f, 272f, 100f, lin(0xFF1B8FDB, 0xFF77CFF3, 0f), 20f, name = "Sky"),
                 o(222f, 22f, 82f, 82f, s(0x33FFFFFF), name = "Sun glow"),
                 sky(238f, 38f, 50f, 50f, tint = null),
@@ -549,6 +551,134 @@ internal object DailySet {
                 t(100f, 248f, 120f, 44f, 40f, Tmp, wt = 500, font = "lexend"),
                 t(80f, 292f, 160f, 18f, 12f, Cond, wt = 500, cs = Upper),
             )
+        },
+        da("rainbow_clock", "Rainbow ring clock", 3, 3, Clock) {
+            val ring = Fill.Sweep(
+                listOf(0f to 0xFFE5453AL, 0.25f to 0xFFF2B705L, 0.42f to 0xFF34A853L, 0.55f to 0xFF4FA3D9L, 0.75f to 0xFF4285F4L, 0.88f to 0xFF9B8FE8L, 1f to 0xFFE5453AL)
+                    .map { (at, col) -> ColorStop(at, c(col)) },
+                startAngle = -90f,
+            )
+            val marks = listOf(0xFFB23A2EL, 0xFFB23A2EL, 0xFFB5523AL, 0xFFC9A227L, 0xFF8E7A2AL, 0xFF2E7D45L, 0xFF5E87A8L, 0xFF3D6FB8L, 0xFF3D6FB8L, 0xFF3D6FB8L, 0xFF7672B8L, 0xFF9A3D35L)
+            val cx = 120f
+            val face = listOf(
+                o(6f, 6f, 228f, 228f, ring, name = "Rainbow ring"),
+                o(13f, 13f, 214f, 214f, s(0xFF303233), name = "Face"),
+            )
+            val ticks = (0 until 12).map { i ->
+                val a = 2 * PI * i / 12 - PI / 2
+                val rr = 82f
+                val x = cx + rr * cos(a).toFloat()
+                val y = cx + rr * sin(a).toFloat()
+                when (i) {
+                    0 -> poly(x - 14f, y - 12f, 28f, 26f, 3, s(marks[i]), rot = 180f, name = "Twelve")
+                    3 -> t(x - 18f, y - 22f, 36f, 44f, 38f, P("3"), col = 0xFFE0B04AL, font = "kaushanscript", name = "Three")
+                    6 -> r(x - 8f, y - 16f, 16f, 32f, s(marks[i]), 8f, name = "Six")
+                    9 -> r(x - 16f, y - 8f, 32f, 16f, s(marks[i]), 8f, name = "Nine")
+                    else -> o(x - 8f, y - 8f, 16f, 16f, s(marks[i]), name = "Dot")
+                }
+            }
+            face + ticks + MixKit.hands(214f, 13f, 13f, hour = 0xFF6F8FE8, minute = 0xFFA3A6F2, second = 0xFFE3C44B, center = 0xFFE3C44B)
+        },
+        da("storage_ram_pills", "Storage and RAM pills", 4, 1) {
+            fun pill(y: Float, field: DeviceField, label: DeviceField, icon: String, col: Long) = listOf(
+                Layer.Progress(
+                    id = newId(), name = "${field.label} bar", frame = Frame(8f, y, 304f, 32f), source = DataRef.Device(field),
+                    shape = ShapeSpec.Pill, fill = s(col), track = s(0x99303438),
+                ),
+                ic(icon, 22f, y + 6f, 20f, 20f, 0xFFFFFFFF),
+                t(150f, y, 146f, 32f, 19f, TextSegment.Chip(DataRef.Device(label)), wt = 500, al = R, font = "inter"),
+            )
+            pill(6f, DeviceField.StoragePercent, DeviceField.StorageUsed, "storage", 0xFF5BC3CF) +
+                pill(42f, DeviceField.RamPercent, DeviceField.RamUsed, "memory", 0xFF3D8BF2)
+        },
+        da("dot_clock_battery", "Dot clock and battery", 4, 1, Clock, Battery) {
+            val navy = 0xE6262B48L
+            val dim = 0x40FFFFFFL
+            val blue = 0xFF8FD3F7L
+            listOf(
+                r(2f, 4f, 186f, 72f, s(navy), 20f, name = "Clock card"),
+                t(12f, 10f, 70f, 60f, 44f, P("88"), col = dim, font = "doto", wt = 900, al = R, name = "Unlit dots"),
+                t(108f, 10f, 70f, 60f, 44f, P("88"), col = dim, font = "doto", wt = 900, al = L, name = "Unlit dots"),
+                t(12f, 10f, 70f, 60f, 44f, T("HH"), col = 0xFFFFFFFF, font = "doto", wt = 900, al = R, name = "Hours"),
+                t(82f, 10f, 26f, 60f, 44f, P(":"), col = blue, font = "doto", wt = 900, name = "Colon"),
+                t(108f, 10f, 70f, 60f, 44f, T("mm"), col = 0xFFFFFFFF, font = "doto", wt = 900, al = L, name = "Minutes"),
+                r(194f, 4f, 124f, 72f, s(navy), 20f, name = "Battery card"),
+                t(200f, 8f, 112f, 38f, 30f, Bat, col = 0xFFFFFFFF, font = "doto", wt = 900, name = "Battery"),
+            ) + listOf(50f, 60f).map { y ->
+                Layer.Progress(
+                    id = newId(), name = "Battery dots", frame = Frame(206f, y, 100f, 8f), source = DataRef.Battery(),
+                    style = ProgressStyle.Bar(pattern = ProgressPattern.Dots, count = 13, gap = 0f), fill = s(blue), track = s(dim),
+                )
+            }
+        },
+        da("clay_weather", "Clay weather card", 3, 2, Weather) {
+            val amber = 0xFFF5A742L
+            listOf(
+                r(0f, 0f, 240f, 160f, s(0xFF26282B), 28f, name = "Card"),
+                sky(10f, 30f, 104f, 96f, tint = null, style = IconStyle.Clay),
+                t(118f, 4f, 112f, 62f, 54f, Tmp, wt = 300, col = 0xFFF2F2F2, font = "inter", al = R, name = "Temperature"),
+                t(118f, 64f, 112f, 44f, 17f, Cond, col = amber, font = "inter", al = L, lines = 2, lh = 1.1f, name = "Condition"),
+                ic("location", 118f, 112f, 16f, 18f, amber),
+                t(138f, 110f, 92f, 22f, 15f, City, col = 0xFFD9D9D9, font = "inter", al = L, name = "City"),
+                t(16f, 134f, 120f, 18f, 11f, D("EEE d MMM"), col = 0xFF8A8D92, font = "inter", al = L, name = "Date"),
+                t(130f, 134f, 96f, 18f, 11f, P("H "), w(WeatherField.High), P("  L "), w(WeatherField.Low), col = 0xFF8A8D92, font = "inter", al = R, name = "High and low"),
+            )
+        },
+        da("amber_reflection", "Amber clock with reflection", 4, 2, Clock, Date) {
+            val amber = 0xFFF2A65AL
+            listOf(
+                r(0f, 0f, 320f, 160f, lin(0xFF2E2A26, 0xFF121110, 90f), 28f, name = "Card"),
+                t(8f, 0f, 304f, 80f, 76f, T("HH:mm"), wt = 300, col = amber, font = "outfit", name = "Time").glow(0xCCE07A20, 16f),
+                t(8f, 56f, 304f, 80f, 76f, T("HH:mm"), wt = 300, font = "outfit", fill = lin(0x00F2A65A, 0x80F2A65A, 90f), name = "Reflection")
+                    .let { it.copy(frame = it.frame.copy(flipY = true)) },
+                r(0f, 100f, 320f, 60f, lin(0x00121110, 0xE6121110, 90f), corners = CornerRadii(0f, 0f, 28f, 28f), name = "Fade"),
+                t(10f, 126f, 300f, 24f, 15f, D("EEEE, d MMMM"), wt = 500, col = 0xFFF4EDE4, font = "inter", cs = Upper, sp = 0.14f, name = "Date"),
+            )
+        },
+        da("frost_dash", "Frosted weather, week and clock", 4, 4, Weather, Date, Clock, Battery) {
+            val navy = 0xFF2D5A80L
+            val ice = 0xFFDCE8F5L
+            val card = Glass.frostedLook(r(10f, 2f, 300f, 258f, null, 34f, name = "Frosted card"), frost = 20f).copy(
+                fill = Fill.Linear(listOf(ColorStop(0f, Argb.White.withAlpha(0.55f)), ColorStop(1f, Argb.White.withAlpha(0.32f))), angle = 120f),
+                booleanOps = listOf(BooleanOp(PathOp.Cutout, ShapeSpec.Ellipse, Frame(-16f, 180f, 144f, 144f))),
+            )
+            listOf(
+                card,
+                r(20f, 12f, 280f, 88f, s(0x99D3E3F2), 26f, name = "Weather banner"),
+                r(196f, 12f, 104f, 88f, s(0x99A9B9CE), 26f, name = "Sky panel"),
+                r(20f, 82f, 176f, 18f, s(0xF2FFFFFF), corners = CornerRadii(0f, 0f, 0f, 26f), name = "Cloud base"),
+                o(22f, 70f, 44f, 30f, s(0xF2FFFFFF), name = "Cloud"),
+                o(54f, 60f, 56f, 40f, s(0xF2FFFFFF), name = "Cloud"),
+                o(100f, 66f, 50f, 34f, s(0xF2FFFFFF), name = "Cloud"),
+                o(140f, 72f, 50f, 28f, s(0xF2FFFFFF), name = "Cloud"),
+                o(176f, 80f, 40f, 20f, s(0xF2FFFFFF), name = "Cloud"),
+                sky(210f, 22f, 76f, 68f, tint = null, style = IconStyle.Clay),
+                t(32f, 20f, 156f, 30f, 22f, Tmp, P(" "), Cond, wt = 600, col = navy, font = "lexend", al = L, name = "Weather"),
+                t(32f, 48f, 156f, 18f, 13f, City, wt = 500, col = 0xFF4C6E8E, font = "lexend", al = L, name = "City"),
+            ) + (0 until 6).flatMap { i ->
+                val x = 20f + i * 47f
+                val today = i == 0
+                buildList {
+                    if (today) add(r(x, 110f, 44f, 76f, s(navy), 22f, name = "Today"))
+                    add(o(x + 5f, 115f, 34f, 34f, s(if (today) ice else 0xCCDCE8F5), name = "Day"))
+                    add(t(x + 5f, 115f, 34f, 34f, 10f, D(if (today) "EEE" else "shift:+${i}d:EEE"), wt = 600, col = navy, font = "lexend", name = "Day name"))
+                    add(t(x, 154f, 44f, 26f, 17f, D(if (today) "d" else "shift:+${i}d:d"), wt = 600, col = if (today) 0xFFFFFFFF else navy, font = "lexend", name = "Date"))
+                }
+            } + listOf(
+                Layer.Progress(
+                    id = newId(), name = "Battery ring", frame = Frame(170f, 196f, 56f, 56f), source = DataRef.Battery(),
+                    style = ProgressStyle.Ring(thickness = 5f), fill = s(navy), track = s(0x00000000),
+                ),
+                o(179f, 205f, 38f, 38f, s(0xCCDCE8F5), name = "Battery dot"),
+                ic("bolt", 189f, 215f, 18f, 18f, navy),
+                o(240f, 198f, 52f, 52f, s(0x66FFFFFF), st = sk(3f, 0x99FFFFFF), name = "RAM dot"),
+                t(240f, 207f, 52f, 34f, 12f, TextSegment.Chip(DataRef.Device(DeviceField.RamPercent)), NL, P("RAM"), wt = 600, col = navy, font = "lexend", lines = 2, lh = 1.05f, name = "RAM used"),
+                o(2f, 190f, 128f, 128f, lin(0xFFF6C46A, 0xCCF3B455, 120f), name = "Clock rim").glow(0x33000000, 10f, 3f),
+            ) + (0 until 36).map { i ->
+                val a = 2 * PI * i / 36 - PI / 2
+                o(66f + 57f * cos(a).toFloat() - 1.5f, 254f + 57f * sin(a).toFloat() - 1.5f, 3f, 3f, s(0xFF6B5430), name = "Rim dot")
+            } + listOf(o(14f, 202f, 104f, 104f, s(navy), name = "Face")) +
+                MixKit.hands(104f, 14f, 202f, hour = ice, minute = 0xFFFFFFFF, center = ice)
         },
     )
 }

@@ -114,10 +114,14 @@
             </intent-filter>
         </receiver>
 
-        <!-- Configure screen when a widget is placed or reconfigured (fit or fill). -->
+        <!-- Configure screen when a widget is placed or reconfigured (fit, fill or stretch).
+             Its own hidden task that closes once you leave it, so it never takes the app's place in recents. -->
         <activity
             android:name=".widget.WidgetConfigureActivity"
             android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@style/Theme.WidgetStudio">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />

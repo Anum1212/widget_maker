@@ -116,18 +116,23 @@ class WidgetConfigureActivity : ComponentActivity() {
                                 "Your widget area on the home screen may be a different shape from your design.",
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                listOf(ScaleMode.Fit to "Fit · show everything", ScaleMode.Fill to "Fill · edge to edge").forEach { (m, label) ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    Triple(ScaleMode.Fit, "Fit", "Show everything"),
+                                    Triple(ScaleMode.Fill, "Fill", "Edge to edge, trims the sides"),
+                                    Triple(ScaleMode.Stretch, "Stretch", "Spread out to the whole area"),
+                                ).forEach { (m, label, hint) ->
                                     Surface(
                                         onClick = { mode = m },
                                         shape = MaterialTheme.shapes.large,
                                         border = BorderStroke(if (mode == m) 2.dp else 1.dp, if (mode == m) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                         modifier = Modifier.weight(1f),
                                     ) {
-                                        Column(Modifier.padding(10.dp)) {
+                                        Column(Modifier.padding(8.dp)) {
                                             Preview(project, m, cellRatio, renderer)
                                             Spacer(Modifier.height(8.dp))
                                             Text(label, style = MaterialTheme.typography.labelLarge)
+                                            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -158,17 +163,18 @@ class WidgetConfigureActivity : ComponentActivity() {
     @Composable
     private fun Preview(project: WidgetProject, mode: ScaleMode, ratio: Float, renderer: WidgetRenderer) {
         val data = remember(project) { DeviceData.get(this).snapshot(project.state) }
+        val shown = remember(project, mode, ratio) { dev.widgetmaker.model.WidgetSize.trimmed(project).let { if (mode == ScaleMode.Stretch) dev.widgetmaker.model.WidgetSize.stretchTo(it, ratio) else it } }
         Canvas(
             Modifier.fillMaxWidth().aspectRatio(ratio).clip(MaterialTheme.shapes.medium)
                 .background(Brush.linearGradient(listOf(Color(0xFF2B1E5C), Color(0xFF0F4C5C)))),
         ) {
-            val p = Placement.compute(mode, project.width, project.height, size.width, size.height)
+            val p = Placement.compute(mode, shown.width, shown.height, size.width, size.height)
             drawIntoCanvas { c ->
                 val n = c.nativeCanvas
                 val save = n.save()
                 n.clipRect(0f, 0f, size.width, size.height)
                 n.translate(p.offsetX, p.offsetY)
-                renderer.draw(n, project, p.scale, data)
+                renderer.draw(n, shown, p.scale, data)
                 n.restoreToCount(save)
             }
         }

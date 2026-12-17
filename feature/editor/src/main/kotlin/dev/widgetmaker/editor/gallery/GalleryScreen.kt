@@ -301,11 +301,11 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
     WeatherSetup()
 
     countdownFor?.let { (t, pin, gauge) ->
-        CountdownDialog(askUnit = gauge, onDismiss = { countdownFor = null }) { event, unit ->
+        CountdownDialog(askUnit = gauge, onDismiss = { countdownFor = null }) { event, unit, split ->
             countdownFor = null
             val base = t.build()
             val p = if (gauge) Gauge.retarget(base, GaugeSource.Battery.target, Gauge.countdown(event, unit))
-                else Countdowns.events(base).firstOrNull()?.let { Countdowns.move(base, it, event) } ?: base
+                else Countdowns.design(t.key, event, split) ?: Countdowns.events(base).firstOrNull()?.let { Countdowns.move(base, it, event) } ?: base
             if (pin) addToHome(t, p) else scope.launch { onOpen(library.create(p, fromTemplate = true)) }
         }
     }

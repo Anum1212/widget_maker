@@ -35,7 +35,7 @@ class CountdownTest {
     }
 
     @Test fun movingTheEventMovesEverything() {
-        val p = Templates.gallery.first { it.key == "co_rings" }.build()
+        val p = Templates.gallery.first { it.key == "co_line" }.build()
         val from = Countdowns.events(p).single()
         val bday = CountdownEvent("Birthday", "2027-03-14T09:00")
         val moved = Countdowns.move(p, from, bday, now)
@@ -55,5 +55,33 @@ class CountdownTest {
         assertTrue(texts.contains(TextSegment.Plain("h")))
         assertTrue(texts.contains(TextSegment.Chip(DataRef.Countdown(ny, CountdownField.Name))))
         assertEquals("hourglass", layers.filterIsInstance<Layer.Icon>().single().icon)
+    }
+
+    @Test fun splitsIntoMonths() {
+        val e = CountdownEvent("Trip", "2027-02-20T18:00")
+        // 13 Dec 12:24:30 -> 20 Feb 18:00 is 2 months, 7 days, 5 hours, 36 minutes (the half minute rounds up).
+        assertEquals("2", v(CountdownField.Months, e).text)
+        assertEquals("7", v(CountdownField.MonthDays, e).text)
+        assertEquals("2mo 7d 5h 36m", v(CountdownField.Left, e).text)
+        assertEquals("0", v(CountdownField.Months).text)
+        assertEquals("18", v(CountdownField.MonthDays).text)
+        assertEquals("2 months, 7 days, 5 hours, 36 minutes", Countdowns.describe(e, CountdownUnit.Full, now))
+        assertEquals("443 hours", Countdowns.describe(ny, CountdownUnit.Hours, now))
+    }
+
+    @Test fun designsFollowTheUnit() {
+        fun fields(p: WidgetProject) = DataUsage.refs(p).filterIsInstance<DataRef.Countdown>().map { it.field }.toSet()
+        for (key in listOf("co_blocks", "co_days", "co_rings", "co_line")) {
+            val full = Countdowns.design(key, ny, CountdownUnit.Full)!!
+            val hours = Countdowns.design(key, ny, CountdownUnit.Hours)!!
+            val mins = Countdowns.design(key, ny, CountdownUnit.Minutes)!!
+            assertTrue(key, CountdownField.TotalHours in fields(hours) && CountdownField.MonthDays !in fields(hours))
+            assertTrue(key, CountdownField.TotalMinutes in fields(mins))
+            if (key != "co_line") assertTrue(key, CountdownField.Months in fields(full))
+            assertEquals(listOf(ny), Countdowns.events(hours))
+        }
+        val ring = all(Countdowns.design("co_rings", ny, CountdownUnit.Minutes)!!.layers).filterIsInstance<Layer.Progress>().single()
+        assertTrue(ring.max > 1000f) // full from now: every minute left, not one hour
+        assertEquals(null, Countdowns.design("da_lcd_clock", ny, CountdownUnit.Full))
     }
 }

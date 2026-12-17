@@ -42,10 +42,10 @@ import androidx.compose.ui.unit.dp
 import dev.widgetmaker.model.WidgetSize
 
 /** Common sizes, as quick picks above the grid. */
-private val Common = listOf(1 to 1, 2 to 2, 4 to 1, 1 to 4, 4 to 2, 4 to 4)
+private val Common = listOf(1 to 1, 2 to 2, 4 to 1, 4 to 2, 4 to 4, 5 to 2, 5 to 3, 5 to 4, 5 to 5, 1 to 4)
 
 /**
- * A 4×4 grid of home-screen cells: tap a cell and the widget spans from the top-left corner to it.
+ * A grid of home-screen cells, up to [WidgetSize.MAX] each way: tap a cell and the widget spans from the top-left corner to it.
  * Shows the size as "4 × 2" (columns × rows) and the canvas it gives.
  */
 @Composable
@@ -58,10 +58,10 @@ fun SizeGrid(columns: Int, rows: Int, onPick: (Int, Int) -> Unit, modifier: Modi
         )
         Spacer(Modifier.height(16.dp))
         Column(
-            Modifier.width(260.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.width(300.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            for (r in 1..WidgetSize.MAX) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (r in 1..WidgetSize.MAX) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (c in 1..WidgetSize.MAX) {
                     val on = c <= columns && r <= rows
                     Box(

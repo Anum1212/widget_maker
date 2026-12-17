@@ -107,11 +107,13 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         val save = canvas.save()
         canvas.translate(f.centerX, f.centerY)
         if (f.rotation != 0f) canvas.rotate(f.rotation)
+        if (f.flipY) canvas.scale(1f, -1f)
         canvas.translate(-f.width / 2f, -f.height / 2f)
         val outer = localToDesign
         localToDesign = Matrix(outer).apply {
             preTranslate(f.centerX, f.centerY)
             if (f.rotation != 0f) preRotate(f.rotation)
+            if (f.flipY) preScale(1f, -1f)
             preTranslate(-f.width / 2f, -f.height / 2f)
         }
         try {

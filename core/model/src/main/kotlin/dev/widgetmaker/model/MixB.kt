@@ -163,10 +163,11 @@ internal object MixB {
                 r(38f, 8f, 84f, 144f, s(0xFFE0E0E0), 8f, sk(2f, W)),
                 t(46f, 12f, 60f, 32f, 28f, D("dd"), wt = 800, col = DARK, al = L),
                 t(46f, 42f, 50f, 14f, 11f, D("MMM"), wt = 700, col = DARK, al = L),
-                line(30f, 86f, 100f, 1f, DARK).let { it.copy(frame = it.frame.copy(rotation = -58f)) },
-                t(24f, 68f, 112f, 30f, 20f, D("EEEE"), col = DARK, font = "kaushanscript", rot = -58f),
-                line(40f, 100f, 100f, 1f, DARK).let { it.copy(frame = it.frame.copy(rotation = -58f)) },
-                sky(92f, 98f, 18f, 18f, DARK),
+                // The weekday runs between two lines, 30 apart, all at -58°.
+                line(21f, 81.5f, 92f, 1f, DARK).let { it.copy(frame = it.frame.copy(rotation = -58f)) },
+                t(24f, 75f, 112f, 30f, 20f, D("EEEE"), col = DARK, font = "kaushanscript", rot = -58f),
+                line(46.7f, 97.5f, 92f, 1f, DARK).let { it.copy(frame = it.frame.copy(rotation = -58f)) },
+                sky(98f, 96f, 18f, 18f, DARK),
                 t(64f, 118f, 54f, 28f, 20f, Tmp, wt = 800, col = DARK, al = R),
             )
         },
@@ -247,12 +248,12 @@ internal object MixB {
         },
         d("flip_card", "Peeking hour", 2, 2, Clock, Date) {
             listOf(
-                t(40f, 2f, 80f, 52f, 48f, T("hh"), wt = 300),
-                r(42f, 36f, 76f, 118f, s(W), 8f),
-                t(42f, 38f, 76f, 52f, 46f, T("mm"), wt = 300, col = 0xFF555555),
-                t(42f, 92f, 76f, 16f, 8f, D("EEEE"), col = 0xFF777777, cs = Upper, sp = 0.25f),
-                t(42f, 108f, 76f, 16f, 8f, D("dd MMMM"), col = 0xFF777777, cs = Upper, sp = 0.25f),
-                t(42f, 124f, 76f, 16f, 8f, D("yyyy"), col = 0xFF777777, sp = 0.25f),
+                t(40f, 0f, 80f, 38f, 34f, T("hh"), wt = 300),
+                r(42f, 40f, 76f, 116f, s(W), 8f),
+                t(42f, 42f, 76f, 50f, 44f, T("mm"), wt = 300, col = 0xFF555555),
+                t(42f, 94f, 76f, 16f, 8f, D("EEEE"), col = 0xFF777777, cs = Upper, sp = 0.2f),
+                t(44f, 110f, 72f, 16f, 8f, D("dd MMMM"), col = 0xFF777777, cs = Upper, sp = 0.1f),
+                t(42f, 126f, 76f, 16f, 8f, D("yyyy"), col = 0xFF777777, sp = 0.25f),
             )
         },
         d("minimalist", "Minimalist line", 4, 2, Clock, Date, Weather) {

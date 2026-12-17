@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import dev.widgetmaker.editor.panels.Segmented
 import dev.widgetmaker.model.CountdownEvent
 import dev.widgetmaker.model.CountdownField
+import dev.widgetmaker.model.CountdownUnit
+import dev.widgetmaker.model.Countdowns
 import dev.widgetmaker.model.DataFormat
 
 /** The event a countdown counts to: its name, then its date and time, each opening the phone's own picker. */
@@ -50,18 +52,28 @@ fun CountdownEventEditor(event: CountdownEvent, onChange: (CountdownEvent) -> Un
 
 /**
  * "What are you counting down to?" when a countdown design (or a gauge set to count down) is added.
- * With [askUnit], it also asks whether the gauge runs over days, hours or minutes.
+ * With [askUnit], it asks whether the gauge runs over days, hours or minutes;
+ * otherwise it asks how the design splits the time left ([CountdownUnit]).
  */
 @Composable
-fun CountdownDialog(askUnit: Boolean, onDismiss: () -> Unit, onDone: (CountdownEvent, CountdownField) -> Unit) {
+fun CountdownDialog(askUnit: Boolean, onDismiss: () -> Unit, onDone: (CountdownEvent, CountdownField, CountdownUnit) -> Unit) {
     var event by remember { mutableStateOf(CountdownEvent.newYear()) }
     var unit by remember { mutableStateOf(CountdownField.Days) }
+    var split by remember { mutableStateOf(CountdownUnit.Full) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("What are you counting down to?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CountdownEventEditor(event) { event = it }
+                if (!askUnit) {
+                    Text("Count in", style = MaterialTheme.typography.labelLarge)
+                    Segmented(listOf(CountdownUnit.Full to "All", CountdownUnit.Days to "Days", CountdownUnit.Hours to "Hours", CountdownUnit.Minutes to "Mins"), split) { split = it }
+                    Text(
+                        (if (split == CountdownUnit.Full) "Months, days, hours and minutes. " else "") + "Right now: " + Countdowns.describe(event, split) + ".",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (askUnit) {
                     Text("The gauge shows", style = MaterialTheme.typography.labelLarge)
                     Segmented(listOf(CountdownField.Days to "Days", CountdownField.Hours to "Hours", CountdownField.Minutes to "Minutes"), unit) { unit = it }
@@ -76,7 +88,7 @@ fun CountdownDialog(askUnit: Boolean, onDismiss: () -> Unit, onDone: (CountdownE
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onDone(event.copy(name = event.name.ifBlank { "Event" }), unit) }) { Text("Done") } },
+        confirmButton = { TextButton(onClick = { onDone(event.copy(name = event.name.ifBlank { "Event" }), unit, split) }) { Text("Done") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
