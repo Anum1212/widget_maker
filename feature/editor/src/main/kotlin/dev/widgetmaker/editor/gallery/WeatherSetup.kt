@@ -61,7 +61,7 @@ fun WeatherSetup() {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     if (typingCity) "Which city's weather should your widgets show?"
-                    else "Widgets show the temperature and sky where you are. Only your rough location, or the city you type, goes to Open-Meteo, a free weather service.",
+                    else "Widgets show the temperature and sky where you are. Only your rough location, or the city you type, goes to Open-Meteo, a free weather service, and to aqicn.org or Open-Meteo for air quality.",
                 )
                 if (typingCity) {
                     OutlinedTextField(city, { city = it; message = null }, label = { Text("City") }, singleLine = true)

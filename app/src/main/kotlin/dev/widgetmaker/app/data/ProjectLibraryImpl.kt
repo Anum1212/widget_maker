@@ -134,6 +134,18 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
         prefs.getString(KEY_DEFAULT, null)?.takeIf { id -> rows.any { it.id == id } } ?: rows.minByOrNull { it.createdAt }?.id
 
     /** The design a placed widget shows: its binding, else the default design. */
+    /** The project id a placed widget shows, without reading the design. */
+    suspend fun projectIdForWidget(widgetId: Int): String? = withContext(Dispatchers.IO) {
+        ensureReady()
+        dao.binding(widgetId)?.projectId ?: claimPin(widgetId) ?: defaultId(dao.allProjects())
+    }
+
+    /**
+     * Saves a running timer. Its state is not a design change, so it skips the redraw of every widget
+     * that a save does; the caller redraws only the widgets that show it.
+     */
+    suspend fun saveTimer(p: WidgetProject) = withContext(Dispatchers.IO) { ensureReady(); writeFile(p) }
+
     suspend fun projectForWidget(widgetId: Int): WidgetProject? = withContext(Dispatchers.IO) {
         ensureReady()
         (dao.binding(widgetId)?.projectId ?: claimPin(widgetId))?.let(::loadFile) ?: defaultId(dao.allProjects())?.let(::loadFile)
@@ -195,7 +207,8 @@ class ProjectLibraryImpl private constructor(private val context: Context) : Pro
     private val pristine = context.getSharedPreferences("pristine", Context.MODE_PRIVATE)
 
     /** The design with every layer id blanked, so two copies of one template compare equal. */
-    private fun look(p: WidgetProject) = WidgetJson.encode(p.copy(id = "")).replace(Regex("\"id\":\\s*\"[^\"]*\""), "").hashCode().toString()
+    // Running a timer is using the design, not changing it.
+    private fun look(p: WidgetProject) = WidgetJson.encode(p.copy(id = "", timer = p.timer?.let { dev.widgetmaker.model.TimerRun() })).replace(Regex("\"id\":\\s*\"[^\"]*\""), "").hashCode().toString()
 
     private fun markPristine(p: WidgetProject) = pristine.edit().putString(PRISTINE + p.id, look(p)).apply()
 

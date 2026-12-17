@@ -101,6 +101,11 @@ private fun DataRef.kind(): ValueKind = when (this) {
     is DataRef.Sun -> when (field) { dev.widgetmaker.model.SunField.IsDay -> ValueKind.Bool; dev.widgetmaker.model.SunField.DayProgress, dev.widgetmaker.model.SunField.DaylightLeft, dev.widgetmaker.model.SunField.MoonLight -> ValueKind.Number; else -> ValueKind.Text }
     DataRef.ScreenTime -> ValueKind.Number
     is DataRef.Countdown -> if (field == dev.widgetmaker.model.CountdownField.Name || field == dev.widgetmaker.model.CountdownField.When) ValueKind.Text else ValueKind.Number
+    is DataRef.Timer -> when (field) {
+        dev.widgetmaker.model.TimerField.Running -> ValueKind.Bool
+        dev.widgetmaker.model.TimerField.Status, dev.widgetmaker.model.TimerField.Turns -> ValueKind.Text
+        else -> ValueKind.Number
+    }
 }
 
 /** The data a rule can react to, in the order the picker shows them. */

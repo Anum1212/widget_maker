@@ -54,6 +54,7 @@ internal object TwelveHour {
         "ne_mint_dots", "ne_green_glow", "ne_lime_bento", "ne_lime_stripes", "ne_lime_tiles", "ne_blue_tiles",
         "ty_sentence", "ty_orange_thin", "ty_half_outline", "ty_alarm_stack", "ty_good_day", "ty_tall_glass", "ty_day_pill",
         "da_week_weather", "da_folder_week", "da_blocky_day", "da_leaf_glass_sun", "da_venn_time", "da_dot_clock_battery", "da_amber_reflection", "da_script_day", "da_month_strip", "da_glow_bar", "da_marker_clock", "da_script_date",
+        "tu_pebble",
     )
 
     /** The 12-hour twin of [t], or null when it shows no 24-hour time. */

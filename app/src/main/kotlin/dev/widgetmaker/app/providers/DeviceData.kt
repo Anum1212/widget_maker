@@ -62,12 +62,21 @@ data class DeviceSnapshot(
             MediaField.Artist -> DataValue(media?.artist ?: "")
             MediaField.Album -> DataValue(media?.album ?: "")
             MediaField.IsPlaying -> (media?.playing == true).let { DataValue(if (it) "Playing" else "Paused", bool = it) }
-            MediaField.Position -> (media?.positionSec ?: 0L).let { DataValue(DataFormat.duration(it), number = it.toDouble()) }
+            // Blank while nothing plays, so an idle player shows just "Nothing playing".
+            MediaField.Position -> media?.positionSec?.let { DataValue(DataFormat.duration(it), number = it.toDouble()) } ?: DataValue("", number = 0.0)
             MediaField.Duration -> (media?.durationSec ?: 0L).let { DataValue(DataFormat.duration(it), number = it.toDouble()) }
             MediaField.Progress -> media?.takeIf { it.durationSec > 0 }?.let { m ->
                 val pct = (m.positionSec * 100.0 / m.durationSec).coerceIn(0.0, 100.0)
                 DataValue("${pct.toInt()}%", number = pct)
             } ?: DataValue("0%", number = 0.0)
+            MediaField.Remaining -> media?.takeIf { it.durationMs > 0 }?.let { m ->
+                val left = ((m.durationMs - m.positionMs) / 1000L).coerceAtLeast(0L)
+                DataValue("-" + DataFormat.duration(left), number = left.toDouble())
+            } ?: DataValue("")
+            MediaField.App -> DataValue(media?.app ?: "")
+            MediaField.UpNext -> DataValue(media?.upNext ?: "")
+            MediaField.Lyric -> DataValue(media?.let(Lyrics::lineAt) ?: "")
+            MediaField.LyricOrArtist -> DataValue(media?.let { Lyrics.lineAt(it) ?: it.artist } ?: "")
         }
         is DataRef.Weather -> {
             val w = weather
@@ -80,11 +89,16 @@ data class DeviceSnapshot(
                     ref.field == WeatherField.Low -> DataFormat.temperature(day.lowC, ref.unit)
                     ref.field == WeatherField.Sky -> DataValue(dev.widgetmaker.model.Sky.from(day.condition).name)
                     ref.field == WeatherField.City -> DataValue(w?.city?.ifBlank { "—" } ?: "—")
-                    else -> DataValue(day.condition)
+                    ref.field == WeatherField.RainChance -> WeatherText.percent(day.rainChance)
+                    ref.field == WeatherField.RainSum || ref.field == WeatherField.Precipitation -> WeatherText.mm(day.rainMm)
+                    ref.field == WeatherField.Wind -> WeatherText.kmh(day.windMaxKmh)
+                    ref.field == WeatherField.Condition -> DataValue(day.condition)
+                    else -> DataValue.Missing
                 }
                 w == null -> when (ref.field) {
                     WeatherField.Condition -> DataValue("No weather yet")
                     WeatherField.Sky -> DataValue(dev.widgetmaker.model.Sky.Clear.name)
+                    WeatherField.AqiLevel, WeatherField.AqiCategory -> DataValue("")
                     else -> DataValue.Missing
                 }
                 ref.field == WeatherField.Temperature -> DataFormat.temperature(w.tempC, ref.unit)
@@ -92,7 +106,8 @@ data class DeviceSnapshot(
                 ref.field == WeatherField.Low -> w.lowC?.let { DataFormat.temperature(it, ref.unit) } ?: DataValue.Missing
                 ref.field == WeatherField.Sky -> DataValue(dev.widgetmaker.model.Sky.from(w.condition).name)
                 ref.field == WeatherField.City -> DataValue(w.city.ifBlank { "—" })
-                else -> DataValue(w.condition.ifBlank { "—" })
+                ref.field == WeatherField.Condition -> DataValue(w.condition.ifBlank { "—" })
+                else -> WeatherText.extra(w, ref.field)
             }
         }
         is DataRef.Calendar -> {
@@ -110,6 +125,8 @@ data class DeviceSnapshot(
         }
         is DataRef.WidgetState -> (state[ref.key] ?: false).let { DataValue(if (it) "On" else "Off", bool = it) }
         is DataRef.Countdown -> dev.widgetmaker.model.Countdowns.value(time, ref)
+        // Only a widget's own timer has a time; elsewhere it reads as one not set yet.
+        is DataRef.Timer -> dev.widgetmaker.model.Timers.resolve(dev.widgetmaker.model.TimerRun(), ref.field, 0L)
         DataRef.Steps -> steps?.let { DataValue("%,d".format(it), number = it.toDouble()) } ?: DataValue("—")
         is DataRef.Device -> device[ref.field]?.let(ref::shown) ?: DataValue("—")
         is DataRef.Alarm -> dev.widgetmaker.model.AlarmFormat.value(time, alarm, ref.field)
@@ -250,10 +267,12 @@ class DeviceData private constructor(private val context: Context) : DataSources
         // Re-query the calendar when it changes, and once a minute so "in 5 min" counts down.
         val minutes = clock.map { it.truncatedTo(ChronoUnit.MINUTES) }.distinctUntilChanged()
         val event = combine(calendar.changes(), minutes) { _, m -> calendar.next(m) }.distinctUntilChanged().flowOn(Dispatchers.IO)
-        val base = combine(clock, battery, media.flow(), weather.flow(), event) { t, b, m, w, e -> DeviceSnapshot(t, b, m, w, e, device = deviceState.read()) }
+        val base = combine(clock, battery, media.flow(), weather.flow(), event) { t, b, m, w, e -> DeviceSnapshot(t, b, m, w, e, device = emptyMap()) }
+        // Wi-Fi, Bluetooth, memory and the like are slow system calls: read them every 2 seconds, off the main thread.
+        val device = flow { while (true) { emit(deviceState.read()); delay(2000L) } }.distinctUntilChanged().flowOn(Dispatchers.IO)
         // Alarm, place and screen time change slowly: read them once a minute, off the main thread.
         val slow = minutes.map { Triple(extras.place(), extras.nextAlarm(), extras.screenMinutes()) }.distinctUntilChanged().flowOn(Dispatchers.IO)
-        combine(base, steps.flow(), slow) { s, n, x -> s.copy(steps = n, place = x.first, alarm = x.second, screenMinutes = x.third) as DataSnapshot }
+        combine(base, device, steps.flow(), slow) { s, d, n, x -> s.copy(device = d, steps = n, place = x.first, alarm = x.second, screenMinutes = x.third) as DataSnapshot }
     }
 
     companion object {

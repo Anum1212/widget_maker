@@ -11,7 +11,7 @@ import org.junit.Test
 class Milestone5Test {
 
     @Test fun everyTemplateBuildsFreshAndRoundTrips() {
-        assertEquals(444, Templates.gallery.size)
+        assertEquals(494, Templates.gallery.size)
         assertEquals(Templates.gallery.size, Templates.gallery.map { it.key }.toSet().size)
         for (t in Templates.gallery) {
             val a = t.build()
@@ -25,8 +25,8 @@ class Milestone5Test {
     @Test fun musicTemplateHasMediaTapTargets() {
         val targets = TapTargets.collect(Templates.nowPlaying(), SampleData)
         assertEquals(
-            listOf(MediaCommand.Previous, MediaCommand.PlayPause, MediaCommand.Next),
-            targets.map { (it.action as TapAction.Media).command },
+            listOf<TapAction>(TapAction.Seek) + listOf(MediaCommand.Previous, MediaCommand.Back10, MediaCommand.PlayPause, MediaCommand.Forward10, MediaCommand.Next).map(TapAction::Media),
+            targets.map { it.action },
         )
     }
 

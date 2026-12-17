@@ -71,6 +71,7 @@ import dev.widgetmaker.editor.panels.ColorTools
 import dev.widgetmaker.editor.panels.LocalColorTools
 import dev.widgetmaker.editor.panels.LocalWallpaperAccess
 import dev.widgetmaker.editor.panels.WallpaperAccess
+import dev.widgetmaker.model.withTimer
 import dev.widgetmaker.model.WidgetSize
 import dev.widgetmaker.model.Argb
 import dev.widgetmaker.model.PreviewSnapshot
@@ -109,7 +110,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun EditorScreen(vm: EditorViewModel, onBack: (() -> Unit)? = null) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val data by vm.data.collectAsStateWithLifecycle()
+    val data = vm.data.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val wallpaper = remember { WallpaperController() }
@@ -158,8 +159,18 @@ fun EditorScreen(vm: EditorViewModel, onBack: (() -> Unit)? = null) {
     // Saved on/off switch states (flipped by home-screen taps) also sit on top of the live data.
     val switches = state.project.state.map { (k, on) -> DataRef.WidgetState(k) to DataValue(if (on) "On" else "Off", bool = on) }.toMap()
     val overrides = switches + state.previewOverrides
-    // Remembered so the snapshot only changes when the data does (frosted layers cache by it).
-    val shown = remember(data, overrides) { if (overrides.isEmpty()) data else PreviewSnapshot(data, overrides) }
+    // Held in a State, not read here, so a new value each second redraws only what shows it, not the whole editor.
+    // The snapshot only changes when the data or the overrides do (frosted layers cache by it).
+    val sameOverrides = remember(overrides) { overrides }
+    val latestOverrides = androidx.compose.runtime.rememberUpdatedState(sameOverrides)
+    val latestTimer = androidx.compose.runtime.rememberUpdatedState(state.project.timer)
+    val shown = remember {
+        androidx.compose.runtime.derivedStateOf {
+            val d = data.value.withTimer(latestTimer.value)
+            val o = latestOverrides.value
+            if (o.isEmpty()) d else PreviewSnapshot(d, o)
+        }
+    }
     val sources = LocalDataSources.current
     LifecycleResumeEffect(sources) {
         sources?.refresh(); vm.syncStateFromStore()
@@ -177,7 +188,7 @@ fun EditorScreen(vm: EditorViewModel, onBack: (() -> Unit)? = null) {
         pickPhoto = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
     )
 
-    CompositionLocalProvider(LocalDataSnapshot provides shown, LocalColorTools provides colorTools, LocalWallpaperAccess provides wallpaperAccess) {
+    CompositionLocalProvider(LocalLiveData provides shown, LocalColorTools provides colorTools, LocalWallpaperAccess provides wallpaperAccess) {
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { wallpaperBox = it.boundsInWindow() }) {
             val canvasHeight = maxHeight * 0.68f
             Box(Modifier.fillMaxSize().drawWithContent { stage.record { this@drawWithContent.drawContent() }; drawLayer(stage) }) {

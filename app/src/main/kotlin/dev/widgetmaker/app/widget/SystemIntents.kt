@@ -28,9 +28,11 @@ object SystemIntents {
     /** Like [forTarget], but finds the phone's own apps where Android has no standard way in. */
     fun forTarget(context: Context, target: SystemTarget): Intent {
         val pm = context.packageManager
-        fun Intent.opens() = resolveActivity(pm) != null
+        // Every redraw asks for these; looking an app up each time is slow (and the calendar link makes
+        // the calendar refuse us a read each time), so the answer is kept for a few minutes.
+        fun Intent.opens() = remember(target) { resolveActivity(pm) != null }
         return when (target) {
-            SystemTarget.Weather -> weatherApps.firstNotNullOfOrNull { pm.getLaunchIntentForPackage(it) }
+            SystemTarget.Weather -> weatherApp(pm)?.let(pm::getLaunchIntentForPackage)
                 ?: Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=weather"))
             SystemTarget.Battery -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY).takeIf { it.opens() } ?: Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
             SystemTarget.Alarms -> forTarget(target).takeIf { it.opens() } ?: Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
@@ -38,6 +40,22 @@ object SystemIntents {
                 ?: Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
             else -> forTarget(target)
         }
+    }
+
+    private const val KEEP_MS = 5 * 60_000L
+    private val known = java.util.concurrent.ConcurrentHashMap<SystemTarget, Pair<Long, Boolean>>()
+    @Volatile private var weather: Pair<Long, String?>? = null
+
+    private fun remember(target: SystemTarget, check: () -> Boolean): Boolean {
+        val now = System.currentTimeMillis()
+        known[target]?.takeIf { now - it.first < KEEP_MS }?.let { return it.second }
+        return check().also { known[target] = now to it }
+    }
+
+    private fun weatherApp(pm: android.content.pm.PackageManager): String? {
+        val now = System.currentTimeMillis()
+        weather?.takeIf { now - it.first < KEEP_MS }?.let { return it.second }
+        return weatherApps.firstOrNull { pm.getLaunchIntentForPackage(it) != null }.also { weather = now to it }
     }
 
     fun forTarget(target: SystemTarget): Intent = when (target) {

@@ -49,7 +49,7 @@ object Templates {
     /** Starter designs offered in the "New widget" gallery. Each build makes fresh ids. */
     val gallery: List<Template> = TwelveHour.withTwins(listOf(
         Template("tilesorb", "Tiles & orb", "Time on white tiles over a dark card, with the date, weather and a time-of-day orb", 4, 2, ::tilesAndOrb, pack = "Tiles"),
-    ) + Clean.templates + Violet.templates + Combos.templates + Mix.templates + Digital.designs.map { it.template() } + LiquidGlass.designs.map { it.template() } + Mono.designs.map { it.template() } + Neon.designs.map { it.template() } + TypeSet.designs.map { it.template() } + PhoneSet.designs.map { it.template() } + DailySet.designs.map { it.template() } + GaugeSet.designs.map { it.template() } + CountdownSet.designs.map { it.template() } + SoundSet.designs.map { it.template() })
+    ) + Clean.templates + Violet.templates + Combos.templates + Mix.templates + Digital.designs.map { it.template() } + LiquidGlass.designs.map { it.template() } + Mono.designs.map { it.template() } + Neon.designs.map { it.template() } + TypeSet.designs.map { it.template() } + PhoneSet.designs.map { it.template() } + DailySet.designs.map { it.template() } + GaugeSet.designs.map { it.template() } + CountdownSet.designs.map { it.template() } + SoundSet.designs.map { it.template() } + Glass3D.templates + Skies.designs.map { it.template() } + Tunes.designs.map { it.template() } + TimerSet.templates)
 
     /** The designs a fresh install starts with, in the widget list. */
     fun preinstalled(): List<WidgetProject> = listOf(tilesAndOrb())
@@ -272,9 +272,14 @@ object Templates {
             Layer.Shape(id = newId(), name = "Card", frame = Frame(6f, 6f, 308f, 148f), shape = ShapeSpec.Rectangle(CornerRadii.all(28f))),
             SurfacePreset.MeshGradient,
         )
+        val app = text(
+            "Music app", Frame(24f, 18f, 200f, 14f),
+            TextStyleSpec(size = 11f, weight = 600, align = Alignment9.CenterStart, fill = dim),
+            TextSegment.Chip(DataRef.NowPlaying(MediaField.App)),
+        )
         val title = text(
-            "Song", Frame(24f, 22f, 272f, 40f),
-            TextStyleSpec(size = 26f, weight = 700, align = Alignment9.CenterStart, autoFit = true, minSize = 14f),
+            "Song", Frame(24f, 32f, 272f, 28f),
+            TextStyleSpec(size = 22f, weight = 700, align = Alignment9.CenterStart, autoFit = true, minSize = 14f),
             TextSegment.Chip(DataRef.NowPlaying(MediaField.Title)),
         )
         // Dimmed while paused, full strength while playing.
@@ -284,28 +289,23 @@ object Templates {
             listOf(Effect.SetOpacity(1f)),
         )
         val artist = text(
-            "Artist", Frame(24f, 62f, 272f, 24f),
-            TextStyleSpec(size = 16f, weight = 500, align = Alignment9.CenterStart, fill = dim),
-            TextSegment.Chip(DataRef.NowPlaying(MediaField.Artist)),
+            "Lyric", Frame(24f, 60f, 272f, 18f),
+            TextStyleSpec(size = 14f, weight = 500, align = Alignment9.CenterStart, fill = dim, autoFit = true, minSize = 9f),
+            TextSegment.Chip(DataRef.NowPlaying(MediaField.LyricOrArtist)),
         ).copy(opacity = 0.6f, rules = listOf(playing))
-        fun button(name: String, x: Float, glyph: String, cmd: MediaCommand, big: Boolean = false): List<Layer> {
-            val size = if (big) 48f else 38f
-            val y = 98f + (48f - size) / 2f
-            val circle = Layer.Shape(
-                id = newId(), name = "$name button", frame = Frame(x, y, size, size), shape = ShapeSpec.Ellipse,
-                fill = Fill.Solid(Argb.hex(if (big) 0xFFFFFFFF else 0x40FFFFFF)), tapAction = TapAction.Media(cmd),
-            )
-            val label = text(
-                name, Frame(x, y, size, size),
-                TextStyleSpec(size = if (big) 22f else 16f, weight = 700, fill = Fill.Solid(Argb.hex(if (big) 0xFF2D3436 else 0xFFFFFFFF))),
-                TextSegment.Plain(glyph),
-            )
-            return listOf(circle, label)
-        }
-        val controls = button("Previous", 24f, "⏮", MediaCommand.Previous) +
-            button("Play", 72f, "⏯", MediaCommand.PlayPause, big = true) +
-            button("Next", 130f, "⏭", MediaCommand.Next)
-        return WidgetProject(id = newId(), name = "Now playing", layers = listOf(bg, title, artist) + controls)
+        val next = Elements.upNext(272f, 14f, 11f, Argb.hex(0x99FFFFFF)).copy(frame = Frame(24f, 78f, 272f, 14f))
+        val timeline = Elements.songTimeline(272f, 14f, size = 10f).copy(frame = Frame(24f, 94f, 272f, 14f))
+        val soft = Argb.hex(0x40FFFFFF)
+        fun button(name: String, icon: String, x: Float, cmd: MediaCommand) =
+            Elements.iconButton(name, icon, TapAction.Media(cmd), 32f, soft).copy(frame = Frame(x, 114f, 32f, 32f))
+        val controls = listOf(
+            button("Previous", "previous", 24f, MediaCommand.Previous),
+            button("Back 10 seconds", "back10", 64f, MediaCommand.Back10),
+            Elements.playPauseButton(40f, Argb.White, Argb.hex(0xFF2D3436)).copy(frame = Frame(104f, 110f, 40f, 40f)),
+            button("Forward 10 seconds", "forward10", 152f, MediaCommand.Forward10),
+            button("Next", "next", 192f, MediaCommand.Next),
+        )
+        return WidgetProject(id = newId(), name = "Now playing", layers = listOf(bg, app, title, artist, next, timeline) + controls)
     }
 
     fun weather(): WidgetProject {

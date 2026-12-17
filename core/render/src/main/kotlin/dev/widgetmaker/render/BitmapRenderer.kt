@@ -52,6 +52,18 @@ object BitmapRenderer {
      * Just [card]'s top or bottom half (above or below its hinge), on a transparent background,
      * at [scale] px per design unit. The home screen animates these over the widget to flip it.
      */
+    /** [place]'s layer alone, in a bitmap of its box, for an animation over the widget. */
+    fun layerImage(place: dev.widgetmaker.model.GlassPlace, data: DataSnapshot, scale: Float, renderer: WidgetRenderer): Bitmap {
+        val b = place.bounds
+        val bmp = Bitmap.createBitmap(ceil(b.width * scale).toInt().coerceAtLeast(1), ceil(b.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.scale(scale, scale)
+        canvas.translate(-b.left, -b.top)
+        canvas.concat(place.parent.toMatrix())
+        renderer.drawLayer(canvas, place.layer, data)
+        return bmp
+    }
+
     fun flipHalf(card: FlipCard, data: DataSnapshot, scale: Float, top: Boolean, renderer: WidgetRenderer): Bitmap {
         val b = card.bounds
         val y0 = if (top) b.top else card.hingeY

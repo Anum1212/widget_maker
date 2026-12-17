@@ -73,6 +73,10 @@ sealed interface DataRef {
     /** A value the widget owns, flipped by a [TapAction.ToggleState] tap. */
     @Serializable @SerialName("state")
     data class WidgetState(val key: String) : DataRef
+
+    /** A value from the widget's own timer (see [TimerRun]). */
+    @Serializable @SerialName("timer")
+    data class Timer(val field: TimerField = TimerField.Left) : DataRef
 }
 
 @Serializable enum class BatteryField { Percent, Charging }
@@ -80,7 +84,25 @@ sealed interface DataRef {
  * [Condition] is the weather app's own words ("Light rain"). [Sky] sorts them into a fixed set ([Sky]),
  * so rules and the weather icon can rely on it. [City] is the place the weather is for.
  */
-@Serializable enum class WeatherField { Temperature, Condition, High, Low, Sky, City }
+@Serializable enum class WeatherField {
+    Temperature, Condition, High, Low, Sky, City,
+    Humidity, Wind, Precipitation, RainChance, RainSum,
+    Aqi, AqiLevel, AqiCategory, Pm25, Pm10,
+}
+
+/** US EPA air quality bands. [short] fits a pill; [label] is the official category. */
+enum class AqiBand(val upTo: Int, val label: String, val short: String, val color: Long, val ink: Long) {
+    Good(50, "Good", "Good", 0xFF00C853, 0xFF0B2E13),
+    Moderate(100, "Moderate", "Moderate", 0xFFFFD600, 0xFF3A3000),
+    Sensitive(150, "Unhealthy for Sensitive Groups", "Sensitive", 0xFFFF7E00, 0xFF3A1A00),
+    Unhealthy(200, "Unhealthy", "Unhealthy", 0xFFE53935, 0xFFFFFFFF),
+    VeryUnhealthy(300, "Very Unhealthy", "Very unhealthy", 0xFF8F3F97, 0xFFFFFFFF),
+    Hazardous(Int.MAX_VALUE, "Hazardous", "Hazardous", 0xFF7E0023, 0xFFFFFFFF);
+
+    companion object {
+        fun of(aqi: Int): AqiBand = entries.first { aqi <= it.upTo }
+    }
+}
 
 /** Weather sorted into a few kinds. Text values are these names, for example "Rain". */
 enum class Sky {
@@ -102,8 +124,12 @@ enum class Sky {
         }
     }
 }
-/** [Position] and [Duration] are numbers in seconds; [Progress] is 0–100. */
-@Serializable enum class MediaField { Title, Artist, Album, IsPlaying, Position, Duration, Progress }
+/**
+ * [Position], [Duration] and [Remaining] are numbers in seconds; [Remaining] reads "-2:36". [Progress] is 0–100.
+ * [App] is the playing app's name. [UpNext] is the next song in the queue, blank when the app doesn't share one.
+ * [Lyric] is the synced lyric line sung now, blank when none is found; [LyricOrArtist] falls back to the artist.
+ */
+@Serializable enum class MediaField { Title, Artist, Album, IsPlaying, Position, Duration, Progress, Remaining, App, UpNext, Lyric, LyricOrArtist }
 
 /**
  * On/off states for quick-settings tiles. [RingerMode] is text: Sound, Vibrate or Silent.
@@ -323,6 +349,16 @@ object SampleData : DataSnapshot {
             WeatherField.City -> DataValue("Alicante")
             WeatherField.High -> DataFormat.temperature(27.0, ref.unit)
             WeatherField.Low -> DataFormat.temperature(16.0, ref.unit)
+            WeatherField.Humidity -> DataValue("62%", number = 62.0)
+            WeatherField.Wind -> DataValue("11 km/h", number = 11.0)
+            WeatherField.Precipitation -> DataValue("0.0 mm", number = 0.0)
+            WeatherField.RainChance -> DataValue("${listOf(10, 20, 40, 80, 10)[ref.day.coerceIn(0, 4)]}%", number = 20.0)
+            WeatherField.RainSum -> DataValue("0.4 mm", number = 0.4)
+            WeatherField.Aqi -> DataValue("152", number = 152.0)
+            WeatherField.AqiLevel -> DataValue(AqiBand.of(152).short)
+            WeatherField.AqiCategory -> DataValue(AqiBand.of(152).label)
+            WeatherField.Pm25 -> DataValue("58", number = 58.0)
+            WeatherField.Pm10 -> DataValue("96", number = 96.0)
         }
         is DataRef.NowPlaying -> when (ref.field) {
             MediaField.Title -> DataValue("Midnight City")
@@ -332,6 +368,10 @@ object SampleData : DataSnapshot {
             MediaField.Position -> DataValue("0:16", number = 16.0)
             MediaField.Duration -> DataValue("3:54", number = 234.0)
             MediaField.Progress -> DataValue("7%", number = 6.8)
+            MediaField.Remaining -> DataValue("-3:38", number = 218.0)
+            MediaField.App -> DataValue("YouTube Music")
+            MediaField.UpNext -> DataValue("Outro")
+            MediaField.Lyric, MediaField.LyricOrArtist -> DataValue("Waiting in a car, waiting for a ride in the dark")
         }
         DataRef.Steps -> DataValue("6,240", number = 6240.0)
         is DataRef.Device -> ref.shown(ref.field.sample)
@@ -344,6 +384,8 @@ object SampleData : DataSnapshot {
         }
         is DataRef.WidgetState -> DataValue("Off", bool = false)
         is DataRef.Countdown -> Countdowns.value(now, ref)
+        // A 25-minute timer paused at 15:24.
+        is DataRef.Timer -> Timers.resolve(TimerRun(1500, pausedLeftMs = 924_000L), ref.field, 0L)
     }
 }
 
@@ -370,6 +412,16 @@ val DataRef.label: String
             WeatherField.City -> "City"
             WeatherField.High -> "High"
             WeatherField.Low -> "Low"
+            WeatherField.Humidity -> "Humidity"
+            WeatherField.Wind -> "Wind"
+            WeatherField.Precipitation -> "Rain now"
+            WeatherField.RainChance -> "Chance of rain"
+            WeatherField.RainSum -> "Rain today"
+            WeatherField.Aqi -> "Air quality"
+            WeatherField.AqiLevel -> "Air quality level"
+            WeatherField.AqiCategory -> "Air quality category"
+            WeatherField.Pm25 -> "PM2.5"
+            WeatherField.Pm10 -> "PM10"
         }
         is DataRef.NowPlaying -> when (field) {
             MediaField.Title -> "Current Song"
@@ -379,6 +431,11 @@ val DataRef.label: String
             MediaField.Position -> "Song Time"
             MediaField.Duration -> "Song Length"
             MediaField.Progress -> "Song Progress"
+            MediaField.Remaining -> "Time Left"
+            MediaField.App -> "Music App"
+            MediaField.UpNext -> "Up Next"
+            MediaField.Lyric -> "Lyric Line"
+            MediaField.LyricOrArtist -> "Lyric or Artist"
         }
         DataRef.Steps -> "Steps today"
         is DataRef.Device -> field.label
@@ -394,6 +451,7 @@ val DataRef.label: String
         is DataRef.Sun -> field.label
         DataRef.ScreenTime -> "Screen time"
         is DataRef.Countdown -> field.label
+        is DataRef.Timer -> field.label
     }
 
 /** How a rule condition names this value ("Battery %", "Hour of day"). */
@@ -405,9 +463,10 @@ val DataRef.ruleLabel: String
 
 /** Live data plus [project]'s saved on/off switches, as the home-screen widget sees it. */
 fun DataSnapshot.withSwitches(project: WidgetProject): DataSnapshot {
-    if (project.state.isEmpty()) return this
+    val timed = withTimer(project.timer)
+    if (project.state.isEmpty()) return timed
     val switches = project.state.map { (k, on) -> DataRef.WidgetState(k) as DataRef to DataValue(if (on) "On" else "Off", bool = on) }.toMap()
-    return PreviewSnapshot(this, switches)
+    return PreviewSnapshot(timed, switches)
 }
 
 /** The time spelled out, the way people say it: "twelve forty seven", "two o'clock", "six oh five". */

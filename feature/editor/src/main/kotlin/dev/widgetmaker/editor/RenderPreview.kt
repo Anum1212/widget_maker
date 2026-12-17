@@ -2,6 +2,9 @@ package dev.widgetmaker.editor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -15,7 +18,17 @@ import kotlin.math.min
 
 /** One renderer instance for the UI thread. Compose draws through the same class as the widget host. */
 val LocalRenderer = staticCompositionLocalOf { WidgetRenderer() }
-val LocalDataSnapshot = staticCompositionLocalOf<DataSnapshot> { SampleData }
+/**
+ * The live data, held in a [State] that is handed down once and never replaced. Only the screens
+ * that read [LocalDataSnapshot.current] update when it changes; a plain composition local would
+ * recompose everything below it once a second.
+ */
+val LocalLiveData = staticCompositionLocalOf<State<DataSnapshot>> { mutableStateOf(SampleData) }
+
+object LocalDataSnapshot {
+    val current: DataSnapshot
+        @Composable @ReadOnlyComposable get() = LocalLiveData.current.value
+}
 
 /**
  * Draws [layer] scaled to fit, centered, for thumbnails such as the layer drawer, shape picker and

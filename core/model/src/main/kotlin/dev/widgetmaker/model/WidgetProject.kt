@@ -25,6 +25,10 @@ data class WidgetProject(
     val state: Map<String, Boolean> = emptyMap(),
     /** Colors the user saved in this project, shown first in every color picker. */
     val swatches: List<Argb> = emptyList(),
+    /** A 3D look: the widget leans back and some layers float above it. Null = flat. */
+    val depth: Depth? = null,
+    /** This widget's own timer. Null for widgets that aren't timers. */
+    val timer: TimerRun? = null,
 ) {
     val bounds: Frame get() = Frame(0f, 0f, width, height)
 
@@ -32,6 +36,14 @@ data class WidgetProject(
         const val CURRENT_SCHEMA = 1
     }
 }
+
+/**
+ * The widget drawn as a tilted 3D card. It leans back [tiltX] degrees (top away from you) and turns
+ * [tiltY] degrees (right side away). [layers] lifts layers, by id, that many design units off the
+ * card toward you, so they shift against it as it tilts. In the app the phone's tilt adds to this.
+ */
+@Serializable
+data class Depth(val tiltX: Float = 0f, val tiltY: Float = 0f, val layers: Map<String, Float> = emptyMap())
 
 @Serializable
 data class Asset(

@@ -100,6 +100,98 @@ object Elements {
     private fun part(part: ClockPart, w: Float, h: Float, size: Float, pattern: String? = null) =
         text(part.label, w, h, size, TextSegment.Chip(pattern?.let { ClockParts.ref(part, it) } ?: ClockParts.ref(part)))
 
+    /** A round play / pause button that shows ▶ while paused and ❚❚ while playing. */
+    fun playPauseButton(size: Float = 56f, bg: Argb = red, fg: Argb = Argb.White): Layer.Group {
+        val playing = Condition.Compare(DataRef.NowPlaying(MediaField.IsPlaying), CompareOp.Equals, Operand.Bool(true))
+        val b = iconButton("Play / pause", "play", TapAction.Media(MediaCommand.PlayPause), size, bg, fg)
+        val playIcon = (b.children[1] as Layer.Icon).copy(rules = listOf(VisualRule(newId(), playing, listOf(Effect.SetVisible(false)))))
+        val pauseIcon = (b.children[1] as Layer.Icon).copy(id = newId(), name = "Pause icon", icon = "pause", visible = false, rules = listOf(VisualRule(newId(), playing, listOf(Effect.SetVisible(true)))))
+        return b.copy(children = listOf(b.children[0], playIcon, pauseIcon))
+    }
+
+    /**
+     * Time played, song bar and time left ("1:24 ━━━━ -2:36") in a [w]×[h] row. Tapping the row opens
+     * the slider popup, since home-screen widgets can't be dragged.
+     */
+    fun songTimeline(
+        w: Float = 220f, h: Float = 16f, text: Argb = Argb.White, dim: Argb = Argb.hex(0xB3FFFFFF),
+        fill: Fill = Fill.Solid(Argb.White), track: Fill = Fill.Solid(Argb.hex(0x33FFFFFF)), size: Float = 10f,
+        font: FontRef = FontRef.BuiltIn("inter"), barHeight: Float = 3f,
+    ): Layer.Group {
+        val label = size * 3.4f
+        fun time(name: String, x: Float, field: MediaField, color: Argb, align: Alignment9) = Layer.Text(
+            id = newId(), name = name, frame = Frame(x, 0f, label, h), content = listOf(TextSegment.Chip(DataRef.NowPlaying(field))),
+            style = TextStyleSpec(font = font, size = size, weight = 600, fill = Fill.Solid(color), align = align, autoFit = true, minSize = 6f),
+        )
+        return Layer.Group(
+            id = newId(), name = "Song timeline", frame = Frame(0f, 0f, w, h), tapAction = TapAction.Seek,
+            children = listOf(
+                time("Time played", 0f, MediaField.Position, text, Alignment9.CenterStart),
+                Layer.Progress(
+                    id = newId(), name = "Song progress", frame = Frame(label + 4f, (h - barHeight) / 2f, w - label * 2 - 8f, barHeight),
+                    source = DataRef.NowPlaying(MediaField.Progress), fill = fill, track = track,
+                ),
+                time("Time left", w - label, MediaField.Remaining, dim, Alignment9.CenterEnd),
+            ),
+        )
+    }
+
+    /** "Up next: …" from the playing app's queue; hidden when the app doesn't share one. */
+    fun upNext(w: Float = 200f, h: Float = 16f, size: Float = 11f, color: Argb = Argb.hex(0x99FFFFFF), font: FontRef = FontRef.BuiltIn("inter")) = Layer.Text(
+        id = newId(), name = "Up next", frame = Frame(0f, 0f, w, h),
+        content = listOf(TextSegment.Plain("Up next: "), TextSegment.Chip(DataRef.NowPlaying(MediaField.UpNext))),
+        style = TextStyleSpec(font = font, size = size, weight = 500, fill = Fill.Solid(color), align = Alignment9.CenterStart, autoFit = true, minSize = 6f, maxLines = 1),
+        rules = listOf(VisualRule(newId(), Condition.Compare(DataRef.NowPlaying(MediaField.UpNext), CompareOp.Equals, Operand.Text("")), listOf(Effect.SetVisible(false)))),
+    )
+
+    /** "AQI 152 Unhealthy" in a pill colored by the US AQI band. Grey with "AQI —" until a reading arrives. */
+    fun aqiPill(w: Float = 120f, h: Float = 24f, size: Float = 11f, font: FontRef = FontRef.BuiltIn("inter")): Layer.Group {
+        val aqi = DataRef.Weather(WeatherField.Aqi)
+        val bands = AqiBand.entries.zipWithNext { prev, band -> band to prev.upTo + 1 }.let { listOf(AqiBand.Good to 0) + it }
+        fun rules(effect: (AqiBand) -> Effect) = bands.map { (band, from) ->
+            VisualRule(newId(), Condition.Compare(aqi, CompareOp.GreaterOrEqual, Operand.Number(from.toDouble())), listOf(effect(band)))
+        }
+        return Layer.Group(
+            id = newId(), name = "Air quality", frame = Frame(0f, 0f, w, h),
+            children = listOf(
+                Layer.Shape(
+                    id = newId(), name = "Air quality pill", frame = Frame(0f, 0f, w, h), shape = ShapeSpec.Pill,
+                    fill = Fill.Solid(Argb.hex(0xFFB0B4BA)), rules = rules { Effect.SetFill(Fill.Solid(Argb.hex(it.color))) },
+                ),
+                Layer.Text(
+                    id = newId(), name = "Air quality", frame = Frame(h * 0.4f, 0f, w - h * 0.8f, h),
+                    content = listOf(TextSegment.Plain("AQI "), TextSegment.Chip(aqi), TextSegment.Plain("  "), TextSegment.Chip(DataRef.Weather(WeatherField.AqiLevel))),
+                    style = TextStyleSpec(font = font, size = size, weight = 700, fill = Fill.Solid(Argb.hex(0xFF2A2D33)), autoFit = true, minSize = 6f, maxLines = 1),
+                    rules = rules { Effect.SetFill(Fill.Solid(Argb.hex(it.ink))) },
+                ),
+            ),
+        )
+    }
+
+    /** Humidity, wind and rain now in one row, each with a small icon ("62%  11 km/h  0.0 mm"). */
+    fun weatherMetrics(
+        w: Float = 210f, h: Float = 16f, size: Float = 11f, color: Argb = Argb.White, iconColor: Argb = color,
+        font: FontRef = FontRef.BuiltIn("inter"),
+    ): Layer.Group {
+        val each = w / 3f
+        val items = listOf("drop" to WeatherField.Humidity, "wind" to WeatherField.Wind, "umbrella" to WeatherField.Precipitation)
+        return Layer.Group(
+            id = newId(), name = "Humidity, wind and rain", frame = Frame(0f, 0f, w, h),
+            children = items.flatMapIndexed { i, (icon, field) ->
+                val x = i * each
+                val s = h * 0.8f
+                listOf(
+                    Layer.Icon(id = newId(), name = "${DataRef.Weather(field).label} icon", frame = Frame(x, (h - s) / 2f, s, s), icon = icon, fill = Fill.Solid(iconColor)),
+                    Layer.Text(
+                        id = newId(), name = DataRef.Weather(field).label, frame = Frame(x + s + 3f, 0f, each - s - 5f, h),
+                        content = listOf(TextSegment.Chip(DataRef.Weather(field))),
+                        style = TextStyleSpec(font = font, size = size, weight = 600, fill = Fill.Solid(color), align = Alignment9.CenterStart, autoFit = true, minSize = 6f, maxLines = 1),
+                    ),
+                )
+            },
+        )
+    }
+
     /** A round button: colored circle plus an icon, with a tap action on the whole group. */
     fun iconButton(name: String, icon: String, action: TapAction?, size: Float = 56f, bg: Argb = tile, fg: Argb = Argb.White): Layer.Group {
         val inset = size * 0.26f
@@ -283,6 +375,19 @@ object Elements {
                 TextSegment.Plain(" / L "), TextSegment.Chip(DataRef.Weather(WeatherField.Low)),
             )
         })
+        add(Element("aqi", "Air quality", ElementCategory.Weather) { aqiPill() })
+        add(Element("weather_metrics", "Humidity, wind, rain", ElementCategory.Weather) { weatherMetrics() })
+        add(Element("humidity", "Humidity", ElementCategory.Weather) { text("Humidity", 90f, 28f, 20f, TextSegment.Chip(DataRef.Weather(WeatherField.Humidity))) })
+        add(Element("wind", "Wind", ElementCategory.Weather) { text("Wind", 120f, 28f, 20f, TextSegment.Chip(DataRef.Weather(WeatherField.Wind))) })
+        add(Element("rain_chance", "Chance of rain", ElementCategory.Weather) { text("Chance of rain", 90f, 28f, 20f, TextSegment.Chip(DataRef.Weather(WeatherField.RainChance))) })
+        add(Element("pm", "PM2.5 / PM10", ElementCategory.Weather) {
+            text(
+                "PM2.5 / PM10", 190f, 28f, 16f,
+                TextSegment.Plain("PM2.5 "), TextSegment.Chip(DataRef.Weather(WeatherField.Pm25)),
+                TextSegment.Plain("  PM10 "), TextSegment.Chip(DataRef.Weather(WeatherField.Pm10)),
+                weight = 600,
+            )
+        })
 
         // Calendar: month grid, big date pieces and the next event.
         add(Element("month_grid", "Month calendar", ElementCategory.Calendar) {
@@ -298,16 +403,16 @@ object Elements {
         // Music: buttons are icon groups with media tap actions; text and progress follow the playing song.
         add(Element("play", "Play button", ElementCategory.Music) { iconButton("Play", "play", TapAction.Media(MediaCommand.PlayPause), bg = red) })
         add(Element("pause", "Pause button", ElementCategory.Music) { iconButton("Pause", "pause", TapAction.Media(MediaCommand.PlayPause), bg = red) })
-        add(Element("playpause", "Play / pause", ElementCategory.Music) {
-            // Shows ▶ while paused and ❚❚ while playing.
-            val playing = Condition.Compare(DataRef.NowPlaying(MediaField.IsPlaying), CompareOp.Equals, Operand.Bool(true))
-            val b = iconButton("Play / pause", "play", TapAction.Media(MediaCommand.PlayPause), bg = red)
-            val playIcon = (b.children[1] as Layer.Icon).copy(rules = listOf(VisualRule(newId(), playing, listOf(Effect.SetVisible(false)))))
-            val pauseIcon = (b.children[1] as Layer.Icon).copy(id = newId(), name = "Pause icon", icon = "pause", visible = false, rules = listOf(VisualRule(newId(), playing, listOf(Effect.SetVisible(true)))))
-            b.copy(children = listOf(b.children[0], playIcon, pauseIcon))
-        })
+        add(Element("playpause", "Play / pause", ElementCategory.Music) { playPauseButton() })
         add(Element("previous", "Back button", ElementCategory.Music) { iconButton("Previous", "previous", TapAction.Media(MediaCommand.Previous)) })
         add(Element("next", "Next button", ElementCategory.Music) { iconButton("Next", "next", TapAction.Media(MediaCommand.Next)) })
+        add(Element("back10", "Back 10 seconds", ElementCategory.Music) { iconButton("Back 10 seconds", "back10", TapAction.Media(MediaCommand.Back10)) })
+        add(Element("forward10", "Forward 10 seconds", ElementCategory.Music) { iconButton("Forward 10 seconds", "forward10", TapAction.Media(MediaCommand.Forward10)) })
+        add(Element("song_timeline", "Song time and bar", ElementCategory.Music) { songTimeline() })
+        add(Element("lyric", "Lyric line", ElementCategory.Music) { text("Lyric", 240f, 24f, 15f, TextSegment.Chip(DataRef.NowPlaying(MediaField.LyricOrArtist)), weight = 500) })
+        add(Element("up_next", "Up next", ElementCategory.Music) { upNext() })
+        add(Element("music_app", "Music app", ElementCategory.Music) { text("Music app", 140f, 18f, 12f, TextSegment.Chip(DataRef.NowPlaying(MediaField.App)), weight = 600, fill = Fill.Solid(Argb.hex(0x99FFFFFF))) })
+        add(Element("time_left", "Time left", ElementCategory.Music) { text("Time left", 60f, 20f, 13f, TextSegment.Chip(DataRef.NowPlaying(MediaField.Remaining)), weight = 500) })
         add(Element("vol_up", "Volume up", ElementCategory.Music) { iconButton("Volume up", "volume_up", TapAction.Media(MediaCommand.VolumeUp), size = 44f) })
         add(Element("vol_down", "Volume down", ElementCategory.Music) { iconButton("Volume down", "volume_down", TapAction.Media(MediaCommand.VolumeDown), size = 44f) })
         add(Element("mute", "Mute", ElementCategory.Music) { iconButton("Mute", "mute", TapAction.Media(MediaCommand.Mute), size = 44f) })

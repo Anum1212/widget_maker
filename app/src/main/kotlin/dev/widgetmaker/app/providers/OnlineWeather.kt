@@ -18,8 +18,11 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import dev.widgetmaker.app.widget.StudioWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -37,7 +40,16 @@ import kotlin.coroutines.resume
  */
 object OpenMeteo {
     class Place(val lat: Double, val lon: Double, val name: String)
-    class Forecast(val tempC: Double, val highC: Double?, val lowC: Double?, val code: Int, val days: List<DayWeather> = emptyList())
+    class Forecast(
+        val tempC: Double,
+        val highC: Double?,
+        val lowC: Double?,
+        val code: Int,
+        val days: List<DayWeather> = emptyList(),
+        val humidity: Int? = null,
+        val windKmh: Double? = null,
+        val precipMm: Double? = null,
+    )
 
     private fun get(url: String): JSONObject {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -63,23 +75,37 @@ object OpenMeteo {
     suspend fun forecast(lat: Double, lon: Double): Forecast = withContext(Dispatchers.IO) {
         val o = get(
             "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f".format(Locale.US, lat, lon) +
-                "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=5",
+                "&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,weather_code" +
+                "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,weather_code" +
+                "&wind_speed_unit=kmh&precipitation_unit=mm&timezone=auto&forecast_days=7",
         )
         val now = o.getJSONObject("current")
         val daily = o.optJSONObject("daily")
+        fun org.json.JSONArray?.num(i: Int) = this?.optDouble(i)?.takeIf { !it.isNaN() }
         Forecast(
             tempC = now.getDouble("temperature_2m"),
             highC = daily?.optJSONArray("temperature_2m_max")?.optDouble(0)?.takeIf { !it.isNaN() },
             lowC = daily?.optJSONArray("temperature_2m_min")?.optDouble(0)?.takeIf { !it.isNaN() },
             code = now.optInt("weather_code", 0),
+            humidity = now.optDouble("relative_humidity_2m").takeIf { !it.isNaN() }?.let { Math.round(it).toInt() },
+            windKmh = now.optDouble("wind_speed_10m").takeIf { !it.isNaN() },
+            precipMm = now.optDouble("precipitation").takeIf { !it.isNaN() },
             days = daily?.let { d ->
                 val hi = d.optJSONArray("temperature_2m_max")
                 val lo = d.optJSONArray("temperature_2m_min")
                 val codes = d.optJSONArray("weather_code")
+                val rainSum = d.optJSONArray("precipitation_sum")
+                val rainChance = d.optJSONArray("precipitation_probability_max")
+                val windMax = d.optJSONArray("wind_speed_10m_max")
                 (0 until (hi?.length() ?: 0)).mapNotNull { i ->
                     val h = hi?.optDouble(i)?.takeIf { !it.isNaN() } ?: return@mapNotNull null
                     val l = lo?.optDouble(i)?.takeIf { !it.isNaN() } ?: return@mapNotNull null
-                    DayWeather(h, l, condition(codes?.optInt(i, 0) ?: 0))
+                    DayWeather(
+                        h, l, condition(codes?.optInt(i, 0) ?: 0),
+                        rainChance = rainChance.num(i)?.let { Math.round(it).toInt() },
+                        rainMm = rainSum.num(i),
+                        windMaxKmh = windMax.num(i),
+                    )
                 }
             }.orEmpty(),
         )
@@ -148,7 +174,7 @@ object WeatherSync {
             PERIODIC, ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<WeatherWorker>(1, TimeUnit.HOURS).setConstraints(online).build(),
         )
-        wm.enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<WeatherWorker>().setConstraints(online).build())
+        wm.enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<WeatherWorker>().setConstraints(online).setInputData(workDataOf(WeatherWorker.FORCE to true)).build())
     }
 
     /** One fetch. Returns an error the user can act on, or null when it worked. */
@@ -162,9 +188,18 @@ object WeatherSync {
                 if (settings.city.isBlank()) return@runCatching "Type a city first."
                 OpenMeteo.find(settings.city) ?: return@runCatching "Couldn't find “${settings.city}”. Check the spelling."
             }
-            val f = OpenMeteo.forecast(place.lat, place.lon)
-            WeatherProvider(context).save(
-                WeatherInfo(f.tempC, f.highC, f.lowC, OpenMeteo.condition(f.code), System.currentTimeMillis(), "Open-Meteo", place.name, f.days),
+            val (f, air) = coroutineScope {
+                val forecast = async { OpenMeteo.forecast(place.lat, place.lon) }
+                val air = async { AirQualityRepository(context).current(place.lat, place.lon) }
+                forecast.await() to air.await()
+            }
+            val weather = WeatherProvider(context)
+            weather.save(
+                WeatherInfo(
+                    f.tempC, f.highC, f.lowC, OpenMeteo.condition(f.code), System.currentTimeMillis(), "Open-Meteo", place.name, f.days,
+                    humidity = f.humidity, windKmh = f.windKmh, precipMm = f.precipMm,
+                    air = air ?: weather.current()?.air?.takeIf { System.currentTimeMillis() - it.fetchedAt < 3 * 60 * 60 * 1000L },
+                ),
             )
             null
         }.getOrElse { "No connection to Open-Meteo. It will try again later." }
@@ -210,8 +245,16 @@ object WeatherSync {
 class WeatherWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         if (!OnlineWeatherSettings(applicationContext).enabled) return Result.success()
+        val last = WeatherProvider(applicationContext).current()
+        val fresh = last?.source == "Open-Meteo" && System.currentTimeMillis() - last.updatedAt < FRESH_MS
+        if (fresh && !inputData.getBoolean(FORCE, false)) return Result.success()
         val error = WeatherSync.update(applicationContext)
         // Missing location or a bad city won't fix itself; a dropped connection might.
         return if (error != null && error.startsWith("No connection")) Result.retry() else Result.success()
+    }
+
+    companion object {
+        const val FORCE = "force"
+        private const val FRESH_MS = 30 * 60 * 1000L
     }
 }

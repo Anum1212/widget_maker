@@ -109,6 +109,7 @@ fun DataRef.chipColor(): Color = when (this) {
     is DataRef.Sun -> StudioColors.ChipWeather
     DataRef.ScreenTime -> StudioColors.ChipSteps
     is DataRef.Countdown -> StudioColors.ChipCalendar
+    is DataRef.Timer -> StudioColors.ChipTime
 }
 
 fun DataRef.icon(): ImageVector = when (this) {
@@ -125,6 +126,7 @@ fun DataRef.icon(): ImageVector = when (this) {
     is DataRef.Sun -> Icons.Rounded.WbTwilight
     DataRef.ScreenTime -> Icons.Rounded.PhoneAndroid
     is DataRef.Countdown -> Icons.Rounded.HourglassBottom
+    is DataRef.Timer -> Icons.Rounded.Alarm
 }
 
 private class ChipTransformation(private val chips: List<DataRef>, private val data: DataSnapshot) : VisualTransformation {
@@ -182,6 +184,7 @@ val InsertableData: List<DataRef> = listOf(
     DataRef.ScreenTime,
     DataRef.Countdown(dev.widgetmaker.model.CountdownEvent.newYear(), dev.widgetmaker.model.CountdownField.Left),
     DataRef.Countdown(dev.widgetmaker.model.CountdownEvent.newYear(), dev.widgetmaker.model.CountdownField.Days),
+    DataRef.Timer(dev.widgetmaker.model.TimerField.Left),
 )
 
 /**

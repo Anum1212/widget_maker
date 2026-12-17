@@ -94,6 +94,12 @@ object Combos {
     private fun button(name: String, key: String, fr: Frame, bg: Long, fg: Long, action: TapAction) =
         Elements.iconButton(name, key, action, fr.width, c(bg), c(fg)).let { it.copy(frame = fr) }
 
+    private fun playPause(fr: Frame, bg: Long, fg: Long) = Elements.playPauseButton(fr.width, c(bg), c(fg)).copy(frame = fr)
+
+    /** Time played, bar and time left; tapping it opens the slider popup. */
+    private fun timeline(fr: Frame, ink: Long, dim: Long, fill: Fill, track: Long, size: Float) =
+        Elements.songTimeline(fr.width, fr.height, c(ink), c(dim), fill, solid(track), size).copy(frame = fr)
+
     private fun album(fr: Frame, r: Float) = Elements.albumArt(fr.width).copy(frame = fr, cornerRadii = CornerRadii.all(r))
 
     private fun note(fr: Frame, doc: NoteDoc, ink: Long, accent: Long, size: Float = 14f, font: String = "inter") =
@@ -242,12 +248,12 @@ object Combos {
         card(320f, 160f, solid(0xFF1A1A1F)),
         album(f(18f, 18f, 72f, 72f), 14f),
         t("Song", f(102f, 22f, 200f, 22f), 17f, 600, 0xFFFFFFFF, media(MediaField.Title)),
-        t("Artist", f(102f, 46f, 200f, 18f), 13f, 500, 0xFFA0A0AA, media(MediaField.Artist)),
-        bar("Song progress", f(102f, 78f, 200f, 4f), DataRef.NowPlaying(MediaField.Progress), 100f, solid(0xFFFFFFFF), 0x33FFFFFF),
+        t("Lyric", f(102f, 46f, 200f, 18f), 13f, 500, 0xFFA0A0AA, media(MediaField.LyricOrArtist)),
+        timeline(f(102f, 70f, 200f, 16f), 0xFFFFFFFF, 0xFF8A8A93, solid(0xFFFFFFFF), 0x33FFFFFF, 10f),
         t("Time", f(18f, 98f, 150f, 38f), 32f, 600, 0xFFFFFFFF, time("h:mm")),
         t("Weekday", f(20f, 134f, 150f, 14f), 11f, 500, 0xFFA0A0AA, date("EEEE")),
         button("Previous", "previous", f(196f, 108f, 32f, 32f), 0xFF2A2A31, 0xFFFFFFFF, TapAction.Media(MediaCommand.Previous)),
-        button("Play / pause", "play", f(234f, 106f, 36f, 36f), 0xFFFFFFFF, 0xFF1A1A1F, TapAction.Media(MediaCommand.PlayPause)),
+        playPause(f(234f, 106f, 36f, 36f), 0xFFFFFFFF, 0xFF1A1A1F),
         button("Next", "next", f(276f, 108f, 32f, 32f), 0xFF2A2A31, 0xFFFFFFFF, TapAction.Media(MediaCommand.Next)),
     )
 
@@ -398,7 +404,7 @@ object Combos {
             tile("Music", f(14f, 252f, 292f, 54f)),
             t("Song", f(28f, 258f, 200f, 22f), 14f, 600, 0xFFFFFFFF, media(MediaField.Title), font = "plusjakartasans"),
             t("Artist", f(28f, 280f, 200f, 18f), 11f, 500, 0xFF8B93A3, media(MediaField.Artist), font = "plusjakartasans"),
-            button("Play / pause", "play", f(262f, 263f, 32f, 32f), 0xFFFF6B4A, 0xFFFFFFFF, TapAction.Media(MediaCommand.PlayPause)),
+            playPause(f(262f, 263f, 32f, 32f), 0xFFFF6B4A, 0xFFFFFFFF),
         )
     }
 
@@ -486,13 +492,17 @@ object Combos {
     fun nowPlayingBig() = project(
         "Now playing", 4, 2,
         card(320f, 160f, solid(0xFF0D0D0D), 24f),
-        album(f(14f, 14f, 132f, 132f), 16f),
-        t("Song", f(160f, 22f, 146f, 24f), 18f, 600, 0xFFFFFFFF, media(MediaField.Title)),
-        t("Artist", f(160f, 48f, 146f, 18f), 13f, 500, 0xFFA3A3A3, media(MediaField.Artist)),
-        bar("Song progress", f(160f, 84f, 146f, 4f), DataRef.NowPlaying(MediaField.Progress), 100f, solid(0xFFFFFFFF), 0x33FFFFFF),
-        button("Previous", "previous", f(166f, 106f, 34f, 34f), 0xFF1F1F1F, 0xFFFFFFFF, TapAction.Media(MediaCommand.Previous)),
-        button("Play / pause", "play", f(214f, 101f, 44f, 44f), 0xFFFFFFFF, 0xFF0D0D0D, TapAction.Media(MediaCommand.PlayPause)),
-        button("Next", "next", f(272f, 106f, 34f, 34f), 0xFF1F1F1F, 0xFFFFFFFF, TapAction.Media(MediaCommand.Next)),
+        album(f(16f, 16f, 128f, 128f), 16f),
+        t("Music app", f(158f, 16f, 148f, 14f), 10f, 600, 0xFF6E6E6E, media(MediaField.App)),
+        t("Song", f(158f, 30f, 148f, 22f), 17f, 600, 0xFFFFFFFF, media(MediaField.Title)),
+        t("Lyric", f(158f, 52f, 148f, 16f), 12f, 500, 0xFFA3A3A3, media(MediaField.LyricOrArtist)),
+        Elements.upNext(148f, 14f, 10f, c(0xFF6E6E6E)).copy(frame = f(158f, 68f, 148f, 14f)),
+        timeline(f(158f, 86f, 148f, 16f), 0xFFFFFFFF, 0xFF8A8A8A, solid(0xFFFFFFFF), 0x33FFFFFF, 9f),
+        button("Previous", "previous", f(158f, 113f, 26f, 26f), 0xFF1F1F1F, 0xFFFFFFFF, TapAction.Media(MediaCommand.Previous)),
+        button("Back 10 seconds", "back10", f(188f, 113f, 26f, 26f), 0x00000000, 0xFFBDBDBD, TapAction.Media(MediaCommand.Back10)),
+        playPause(f(214f, 109f, 34f, 34f), 0xFFFFFFFF, 0xFF0D0D0D),
+        button("Forward 10 seconds", "forward10", f(248f, 113f, 26f, 26f), 0x00000000, 0xFFBDBDBD, TapAction.Media(MediaCommand.Forward10)),
+        button("Next", "next", f(278f, 113f, 26f, 26f), 0xFF1F1F1F, 0xFFFFFFFF, TapAction.Media(MediaCommand.Next)),
     )
 
     fun analogWeather() = project(

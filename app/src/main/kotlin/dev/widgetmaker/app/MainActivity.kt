@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
             val renderer = remember { WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(app)) { dev.widgetmaker.app.providers.phoneImage(it) }) }
             var ready by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { library.ensureReady(); ready = true }
+            // Looks for a newer release on GitHub once when the app opens.
+            if (savedInstanceState == null) LaunchedEffect(Unit) { dev.widgetmaker.app.update.AppUpdater.checkAndOffer(app) }
             CompositionLocalProvider(
                 LocalRenderer provides renderer,
                 LocalDataSources provides device,
@@ -77,6 +79,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 StudioTheme {
                     if (!ready) return@StudioTheme
+                    dev.widgetmaker.app.update.UpdateDialog()
                     val noteId = openNote
                     val picking = pickFor
                     val slot = widgetSlot
@@ -117,7 +120,7 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                         openProject == null -> {
-                            val live by remember { device.stream() }.collectAsState(initial = device.snapshot() as DataSnapshot)
+                            val live = remember { device.stream() }.collectAsState(initial = device.snapshot() as DataSnapshot)
                             // Back once warns; back again within two seconds leaves the app.
                             var lastBack by remember { mutableStateOf(0L) }
                             androidx.activity.compose.BackHandler {
@@ -129,7 +132,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             saved.SaveableStateProvider("gallery") {
-                                CompositionLocalProvider(LocalDataSnapshot provides live) {
+                                ProvideLiveData(live) {
                                     GalleryScreen(
                                         library, onOpen = { openProject = it },
                                         onPin = { id -> dev.widgetmaker.app.widget.HomeScreenControl(this@MainActivity, id).pinWidget() },
@@ -207,4 +210,13 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_PICK_PROJECT = "pick_project"
         const val EXTRA_PICK_LAYER = "pick_layer"
     }
+}
+
+/**
+ * Hands the live data to the screen below as a holder, so a new value each second updates only
+ * what shows it, not the whole gallery.
+ */
+@androidx.compose.runtime.Composable
+private fun ProvideLiveData(live: androidx.compose.runtime.State<DataSnapshot>, content: @androidx.compose.runtime.Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(dev.widgetmaker.editor.LocalLiveData provides live, content = content)
 }

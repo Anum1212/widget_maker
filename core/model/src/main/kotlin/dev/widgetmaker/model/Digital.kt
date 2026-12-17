@@ -314,18 +314,21 @@ internal object Digital {
             )
         },
         dg("glass_music", "Glass music player", 4, 2, Topic.Music) {
+            val btn = c(0xFF545470)
+            fun media(f: MediaField) = TextSegment.Chip(DataRef.NowPlaying(f))
             listOf(
                 glass(320f, 160f),
-                Elements.albumArt(96f).copy(frame = Frame(20f, 20f, 96f, 96f), cornerRadii = CornerRadii.all(12f)),
-                Elements.iconButton("Previous", "previous", TapAction.Media(MediaCommand.Previous), 34f, c(0x00FFFFFF), c(INK)).copy(frame = Frame(152f, 46f, 34f, 34f)),
-                Elements.iconButton("Play / pause", "play", TapAction.Media(MediaCommand.PlayPause), 48f, c(0xFF8C7BFF), c(0xFFFFFFFF)).copy(frame = Frame(200f, 39f, 48f, 48f)),
-                Elements.iconButton("Next", "next", TapAction.Media(MediaCommand.Next), 34f, c(0x00FFFFFF), c(INK)).copy(frame = Frame(262f, 46f, 34f, 34f)),
-                t(134f, 92f, 166f, 18f, 13f, TextSegment.Chip(DataRef.NowPlaying(MediaField.Title)), wt = 600, col = INK, al = L),
-                t(134f, 110f, 166f, 16f, 11f, TextSegment.Chip(DataRef.NowPlaying(MediaField.Artist)), wt = 500, col = 0xFF6E6E80, al = L),
-                Layer.Progress(
-                    id = newId(), name = "Song progress", frame = Frame(20f, 142f, 280f, 4f), source = DataRef.NowPlaying(MediaField.Progress),
-                    fill = lin(0xFFB07CFF, 0xFF7FA8FF), track = s(0x33545470),
-                ),
+                Elements.albumArt(88f).copy(frame = Frame(20f, 20f, 88f, 88f), cornerRadii = CornerRadii.all(14f)),
+                t(124f, 20f, 176f, 14f, 10f, media(MediaField.App), wt = 600, col = 0xFF8A8AA0, al = L),
+                t(124f, 34f, 176f, 20f, 14f, media(MediaField.Title), wt = 700, col = INK, al = L),
+                t(124f, 54f, 176f, 16f, 11f, media(MediaField.LyricOrArtist), wt = 500, col = 0xFF6E6E80, al = L),
+                Elements.upNext(176f, 14f, 10f, c(0xFF8A8AA0)).copy(frame = Frame(124f, 70f, 176f, 14f)),
+                Elements.iconButton("Previous", "previous", TapAction.Media(MediaCommand.Previous), 26f, c(0x00FFFFFF), btn).copy(frame = Frame(124f, 91f, 26f, 26f)),
+                Elements.iconButton("Back 10 seconds", "back10", TapAction.Media(MediaCommand.Back10), 26f, c(0x00FFFFFF), btn).copy(frame = Frame(157f, 91f, 26f, 26f)),
+                Elements.playPauseButton(36f, c(0xFF8C7BFF), c(0xFFFFFFFF)).copy(frame = Frame(188f, 86f, 36f, 36f)),
+                Elements.iconButton("Forward 10 seconds", "forward10", TapAction.Media(MediaCommand.Forward10), 26f, c(0x00FFFFFF), btn).copy(frame = Frame(229f, 91f, 26f, 26f)),
+                Elements.iconButton("Next", "next", TapAction.Media(MediaCommand.Next), 26f, c(0x00FFFFFF), btn).copy(frame = Frame(262f, 91f, 26f, 26f)),
+                Elements.songTimeline(280f, 18f, c(INK), c(0xFF6E6E80), lin(0xFFB07CFF, 0xFF7FA8FF), s(0x33545470), 10f).copy(frame = Frame(20f, 128f, 280f, 18f)),
             )
         },
         dg("glass_forecast", "Glass forecast", 4, 2, Weather) {

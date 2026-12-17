@@ -345,6 +345,14 @@ fun Layer.resizedTo(to: Frame): Layer {
 @Serializable
 enum class FillDirection { LeftToRight, RightToLeft, BottomToTop, TopToBottom }
 
+/** The outline of an hourglass. */
+@Serializable
+enum class GlassShape(val label: String) { Classic("Classic"), Round("Round bulbs"), Cone("Cones"), Vase("Long stem") }
+
+/** How an hourglass draws its sand: separate grains, a solid heap, or a glowing heap. */
+@Serializable
+enum class SandLook(val label: String) { Grains("Grains"), Solid("Solid"), Glow("Glowing") }
+
 /** How a gauge's track is drawn: one piece, short dashes, or round dots. */
 @Serializable
 enum class ProgressPattern(val label: String) { Solid("Solid"), Dashes("Dashes"), Dots("Dots") }
@@ -392,6 +400,27 @@ sealed interface ProgressStyle {
         val knobFill: Fill? = null,
         val pattern: ProgressPattern = ProgressPattern.Solid,
         val count: Int = 16,
+    ) : ProgressStyle
+
+    /**
+     * An hourglass for a timer: one grain of sand per second, [TimerRun.GLASS_SEC] to a glass. The
+     * layer's fill colors the sand and its track the glass. Longer timers turn it over.
+     */
+    @Serializable @SerialName("hourglass")
+    data class Hourglass(
+        /** The caps and posts around the glass. Null = glass only. */
+        val stand: Fill? = null,
+        val outline: Argb = Argb(0x66FFFFFF),
+        /** How wide the waist is, as a share of the glass. */
+        val neck: Float = 0.07f,
+        val shape: GlassShape = GlassShape.Classic,
+        val sand: SandLook = SandLook.Grains,
+        /** The falling sand drawn as separate drops instead of a thin stream. */
+        val drops: Boolean = false,
+        /** Share of the height under the glass given to its reflection. 0 = none. */
+        val reflect: Float = 0f,
+        /** The sand stays level, and the stream falls straight down, as the phone tilts. */
+        val sway: Boolean = false,
     ) : ProgressStyle
 }
 

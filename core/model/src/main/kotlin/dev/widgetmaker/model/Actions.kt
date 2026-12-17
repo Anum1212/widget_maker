@@ -29,11 +29,19 @@ sealed interface TapAction {
     /** Opens the note a Notes layer shows, or lets the user choose one. */
     @Serializable @SerialName("openNote")
     data object OpenNote : TapAction
+
+    /** Opens a small popup with a slider for moving through the playing song. */
+    @Serializable @SerialName("seek")
+    data object Seek : TapAction
+
+    /** Start/pause, reset, or open the time setup of the widget's timer. */
+    @Serializable @SerialName("timer")
+    data class Timer(val command: TimerCommand) : TapAction
 }
 
 @Serializable
-/** [RingUp]/[RingDown] move the ringtone volume; [SoundMode] steps Sound → Vibrate → Silent → Sound. */
-enum class MediaCommand { PlayPause, Next, Previous, VolumeUp, VolumeDown, Mute, RingUp, RingDown, SoundMode }
+/** [RingUp]/[RingDown] move the ringtone volume; [SoundMode] steps Sound → Vibrate → Silent → Sound. [Back10]/[Forward10] skip 10 seconds. */
+enum class MediaCommand { PlayPause, Next, Previous, Back10, Forward10, VolumeUp, VolumeDown, Mute, RingUp, RingDown, SoundMode }
 
 @Serializable
 enum class SystemTarget(val label: String) {

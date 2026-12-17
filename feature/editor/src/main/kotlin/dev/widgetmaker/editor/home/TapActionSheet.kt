@@ -34,6 +34,9 @@ import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.ToggleOn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -80,6 +83,8 @@ fun TapAction?.describe(appLabel: (String) -> String = { it }): String = when (t
         MediaCommand.PlayPause -> "Play / pause"
         MediaCommand.Next -> "Next song"
         MediaCommand.Previous -> "Previous song"
+        MediaCommand.Back10 -> "Back 10 seconds"
+        MediaCommand.Forward10 -> "Forward 10 seconds"
         MediaCommand.VolumeUp -> "Volume up"
         MediaCommand.VolumeDown -> "Volume down"
         MediaCommand.Mute -> "Mute / unmute"
@@ -89,6 +94,12 @@ fun TapAction?.describe(appLabel: (String) -> String = { it }): String = when (t
     }
     TapAction.OpenEditor -> "Opens Widget Studio"
     TapAction.OpenNote -> "Opens the note"
+    TapAction.Seek -> "Opens a slider to move through the song"
+    is TapAction.Timer -> when (command) {
+        dev.widgetmaker.model.TimerCommand.Toggle -> "Starts or pauses the timer"
+        dev.widgetmaker.model.TimerCommand.Reset -> "Resets the timer"
+        dev.widgetmaker.model.TimerCommand.Setup -> "Opens the timer setup"
+    }
     is TapAction.OpenSystem -> "Opens ${target.label}"
     TapAction.Flashlight -> "Flashlight on / off"
 }
@@ -134,6 +145,9 @@ fun TapActionSheet(layer: Layer, vm: EditorViewModel, onDismiss: () -> Unit) {
             Option(Icons.Rounded.PlayArrow, "Play / pause music", "Works with whichever app is playing", current == TapAction.Media(MediaCommand.PlayPause)) { set(TapAction.Media(MediaCommand.PlayPause)) }
             Option(Icons.Rounded.SkipNext, "Next song", null, current == TapAction.Media(MediaCommand.Next)) { set(TapAction.Media(MediaCommand.Next)) }
             Option(Icons.Rounded.SkipPrevious, "Previous song", null, current == TapAction.Media(MediaCommand.Previous)) { set(TapAction.Media(MediaCommand.Previous)) }
+            Option(Icons.Rounded.Replay10, "Back 10 seconds", null, current == TapAction.Media(MediaCommand.Back10)) { set(TapAction.Media(MediaCommand.Back10)) }
+            Option(Icons.Rounded.Forward10, "Forward 10 seconds", null, current == TapAction.Media(MediaCommand.Forward10)) { set(TapAction.Media(MediaCommand.Forward10)) }
+            Option(Icons.Rounded.LinearScale, "Move through the song", "Opens a slider over the home screen", current == TapAction.Seek) { set(TapAction.Seek) }
             val key = (current as? TapAction.ToggleState)?.key ?: layer.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "toggle" }
             Option(
                 Icons.Rounded.ToggleOn, "Switch on / off",

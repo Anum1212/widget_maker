@@ -142,6 +142,12 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
     val project = state.project
     val flipRequests by vm.flipPreview.collectAsState()
     val flips = rememberFlips(project, data, flipRequests)
+    // A 3D design leans and follows the phone's tilt while nothing is selected; it lies flat while
+    // you edit, so the handles line up with the layers.
+    val editing = state.selectionIds.isNotEmpty()
+    val phoneTilt by dev.widgetmaker.editor.rememberPhoneTilt(project.depth != null && !editing)
+    val sandSway by dev.widgetmaker.editor.rememberSandSway(remember(project) { dev.widgetmaker.model.Glasses.sways(project) })
+    val shownProject = if (editing && project.depth != null) project.copy(depth = null) else project
     val wallpaper = dev.widgetmaker.editor.panels.LocalWallpaperAccess.current
     var canvasInWindow by remember { mutableStateOf(Offset.Zero) }
     val pad = 20f
@@ -404,7 +410,9 @@ fun EditorCanvas(state: EditorState, vm: EditorViewModel, modifier: Modifier = M
                     }
                     dev.widgetmaker.render.Backdrop.onScreen(img, wp.boxInWindow.width, wp.boxInWindow.height, designToBox, wp.alignX)
                 }
-                renderer.draw(n, project, vp.ppu, data, flips = flips, backdrop = backdrop)
+                renderer.sway = sandSway
+                renderer.draw(n, shownProject, vp.ppu, data, flips = flips, backdrop = backdrop, tilt = phoneTilt)
+                renderer.sway = 0f
                 n.restoreToCount(save)
             }
             // Widget bounds.

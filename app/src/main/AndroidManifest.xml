@@ -26,6 +26,8 @@
       Only rough location is used, and only to say where the forecast is for.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Installs updates downloaded from the app's GitHub releases. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Quick-settings tiles show whether Wi-Fi is on (install-time permission, no prompt). -->
@@ -44,6 +46,10 @@
     <!-- Redraw after reboot, and exact minute ticks for clocks (user-granted on Android 12+). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Timers: the countdown keeps running, and rings, with the app closed. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- The "Open an app" tap action lists launchable apps (package visibility, Android 11+). -->
     <queries>
@@ -129,6 +135,10 @@
         </activity>
 
         <!-- Taps on a note on the home screen: ticks an item, or opens the note. Shows nothing itself. -->
+        <receiver
+            android:name=".update.InstallResultReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".widget.NoteTapActivity"
             android:exported="false"
@@ -136,6 +146,33 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- The slider popup a song bar opens; it floats over the home screen. -->
+        <activity
+            android:name=".widget.SeekActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Timer widgets: the time setup popup, the countdown service and its backup alarm. -->
+        <activity
+            android:name=".timer.TimerSetupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name=".timer.TimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Countdown timer shown on a home-screen widget" />
+        </service>
+        <receiver android:name=".timer.TimerAlarmReceiver" android:exported="false" />
 
         <!-- Clock ticks (non-waking alarms). -->
         <receiver android:name=".widget.TickReceiver" android:exported="false" />

@@ -98,8 +98,8 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var templatesOpen by remember { mutableStateOf(false) }
-    // Built once, so the previews hold still.
-    val previews = remember { Templates.gallery.associate { it.key to it.build() } }
+    // Each design is built the first time its card shows, then kept, so the previews hold still.
+    val previews = remember { HashMap<String, WidgetProject>() }
     var sizing by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf<ProjectSummary?>(null) }
     // A gauge waiting for "what should it show?": the design, and whether it goes to the home screen.
@@ -156,10 +156,10 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
     fun androidx.compose.foundation.lazy.grid.LazyGridScope.designCards(list: List<Template>) =
         items(list, key = { "t-${it.key}" }) { t ->
             DesignCard(
-                t, previews.getValue(t.key),
+                t, previews.getOrPut(t.key) { t.build() },
                 // A gauge first asks what it should show.
-                onEdit = { if (Gauge.isGauge(t)) gaugeFor = t to false else if (t.pack == "Countdown") countdownFor = Triple(t, false, false) else scope.launch { onOpen(library.create(t.build(), fromTemplate = true)) } },
-                onPin = { if (Gauge.isGauge(t)) gaugeFor = t to true else if (t.pack == "Countdown") countdownFor = Triple(t, true, false) else addToHome(t, t.build()) },
+                onEdit = { if (Gauge.isGauge(t)) gaugeFor = t to false else if (t.pack == "Countdown") countdownFor = Triple(t, false, false) else scope.launch { onOpen(library.create(dev.widgetmaker.model.TimerSet.fresh(t.build()), fromTemplate = true)) } },
+                onPin = { if (Gauge.isGauge(t)) gaugeFor = t to true else if (t.pack == "Countdown") countdownFor = Triple(t, true, false) else addToHome(t, dev.widgetmaker.model.TimerSet.fresh(t.build())) },
             )
         }
 
@@ -407,15 +407,36 @@ fun RenameDialog(current: String, onDismiss: () -> Unit, onRename: (String) -> U
 /** A whole design drawn by the real renderer, fitted and centered. */
 @Composable
 fun DesignPreview(project: WidgetProject, modifier: Modifier = Modifier) {
+    val live = LocalDataSnapshot.current
+    // The live data changes every second; redraw only when something this design shows has changed.
+    val refs = remember(project) { previewRefs(project) }
+    val values = refs.map(live::resolve)
+    val data = remember(project, values) { live.withSwitches(project) }
+    val tilt by dev.widgetmaker.editor.rememberPhoneTilt(project.depth != null)
+    val sway by dev.widgetmaker.editor.rememberSandSway(remember(project) { dev.widgetmaker.model.Glasses.sways(project) })
+    PreviewCanvas(project, data, tilt, sway, modifier)
+}
+
+/** The values a design reads, plus the seconds when it has a turning clock hand. */
+private fun previewRefs(project: WidgetProject): List<dev.widgetmaker.model.DataRef> {
+    fun spins(layers: List<dev.widgetmaker.model.Layer>): Boolean =
+        layers.any { it is dev.widgetmaker.model.Layer.Group && (it.spin != null || spins(it.children)) }
+    val refs = dev.widgetmaker.model.DataUsage.refs(project).toList()
+    return if (spins(project.layers)) refs + dev.widgetmaker.model.DataRef.Time("HH:mm:ss") else refs
+}
+
+@Composable
+private fun PreviewCanvas(project: WidgetProject, data: dev.widgetmaker.model.DataSnapshot, tilt: Pair<Float, Float>, sway: Float, modifier: Modifier) {
     val renderer = LocalRenderer.current
-    val data = LocalDataSnapshot.current.withSwitches(project)
     Canvas(modifier) {
         val s = min(size.width / project.width, size.height / project.height)
         drawIntoCanvas { c ->
             val n = c.nativeCanvas
             val save = n.save()
             n.translate((size.width - project.width * s) / 2f, (size.height - project.height * s) / 2f)
-            renderer.draw(n, project, s, data)
+            renderer.sway = sway
+            renderer.draw(n, project, s, data, tilt = tilt)
+            renderer.sway = 0f
             n.restoreToCount(save)
         }
     }
@@ -433,7 +454,7 @@ private fun ago(ms: Long): String {
 
 /** The tabs over the grid: everything, your own widgets, then one per topic. */
 enum class GalleryTab(val label: String, val topic: Topic?, val pack: String? = null) {
-    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"), Glass("Glass", null, "Glass"), Mono("Mono", null, "Mono"), Neon("Neon", null, "Neon"), Type("Type", null, "Type"), Phone("Phone", null, "Phone"), Daily("Daily", null, "Daily"), Gauges("Gauges", null, "Gauges"), Countdown("Countdown", null, "Countdown"), Sound("Sound", null, "Sound"),
+    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"), Glass("Glass", null, "Glass"), Mono("Mono", null, "Mono"), Neon("Neon", null, "Neon"), Type("Type", null, "Type"), Phone("Phone", null, "Phone"), Daily("Daily", null, "Daily"), Gauges("Gauges", null, "Gauges"), Countdown("Countdown", null, "Countdown"), Sound("Sound", null, "Sound"), ThreeD("3D", null, "3D"), Skies("Skies", null, "Skies"), Tunes("Tunes", null, "Tunes"), Timer("Timer", null, "Timer"),
     Clock("Clock", Topic.Clock), Date("Date", Topic.Date), Weather("Weather", Topic.Weather), Sun("Sun & moon", Topic.Day),
     Notes("Notes", Topic.Notes), Calendar("Calendar", Topic.Calendar), Battery("Battery", Topic.Battery),
     Music("Music", Topic.Music),

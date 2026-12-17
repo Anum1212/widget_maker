@@ -48,6 +48,19 @@ class StudioWidgetProvider : AppWidgetProvider() {
                     store.save(p.copy(state = p.state + (key to !(p.state[key] ?: false))))
                 }
             }
+            ACTION_TIMER -> {
+                val command = intent.getStringExtra(EXTRA_KEY)?.let { k -> dev.widgetmaker.model.TimerCommand.entries.firstOrNull { it.name == k } } ?: return
+                val projectId = intent.getStringExtra(EXTRA_PROJECT) ?: return
+                async {
+                    dev.widgetmaker.app.timer.TimerControl.change(context, projectId) { t, now ->
+                        when (command) {
+                            dev.widgetmaker.model.TimerCommand.Toggle -> t.toggle(now)
+                            dev.widgetmaker.model.TimerCommand.Reset -> t.reset()
+                            dev.widgetmaker.model.TimerCommand.Setup -> t
+                        }
+                    }
+                }
+            }
             ACTION_PINNED -> {
                 // "Add to home screen" from the editor: show the design it was added from.
                 val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -98,6 +111,10 @@ class StudioWidgetProvider : AppWidgetProvider() {
                 runCatching { audio.adjustStreamVolume(AudioManager.STREAM_RING, if (cmd == MediaCommand.RingUp) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }
                 return
             }
+            MediaCommand.Back10, MediaCommand.Forward10 -> {
+                // Needs the media listener; without it, fall back to the rewind and fast-forward keys.
+                if (dev.widgetmaker.app.providers.MediaProvider(context).seekBy(if (cmd == MediaCommand.Back10) -10_000L else 10_000L)) return
+            }
             MediaCommand.SoundMode -> {
                 // Sound → Vibrate → Silent → Sound. Some phones only allow Silent with Do Not Disturb access; then it goes back to Sound.
                 val next = when (audio.ringerMode) {
@@ -113,6 +130,8 @@ class StudioWidgetProvider : AppWidgetProvider() {
         val code = when (cmd) {
             MediaCommand.Next -> KeyEvent.KEYCODE_MEDIA_NEXT
             MediaCommand.Previous -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            MediaCommand.Back10 -> KeyEvent.KEYCODE_MEDIA_REWIND
+            MediaCommand.Forward10 -> KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
             else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
         }
         val t = SystemClock.uptimeMillis()
@@ -130,6 +149,7 @@ class StudioWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_TOGGLE = "dev.widgetmaker.studio.TOGGLE"
         const val ACTION_MEDIA = "dev.widgetmaker.studio.MEDIA"
+        const val ACTION_TIMER = "dev.widgetmaker.studio.TIMER"
         const val EXTRA_KEY = "key"
         const val EXTRA_PROJECT = "project"
         const val ACTION_PINNED = "dev.widgetmaker.studio.PINNED"

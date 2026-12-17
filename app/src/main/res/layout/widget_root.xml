@@ -216,6 +216,48 @@
             android:scaleType="fitXY" />
     </ViewFlipper>
 
+    <!--
+      An hourglass turning over: the widget picture leaves the glass out. Two flippers, positioned by
+      padding like the flip cards, turn together: the old glass (sand all below) turns and fades out,
+      the new one turns upright and fades in. Child 0 of each is empty, so switching to child 1 animates.
+    -->
+    <ViewFlipper
+        android:id="@+id/glass_turn_out"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:inAnimation="@anim/glass_turn_out"
+        android:visibility="gone">
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+        <ImageView
+            android:id="@+id/glass_turn_old"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
+    </ViewFlipper>
+    <ViewFlipper
+        android:id="@+id/glass_turn"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:inAnimation="@anim/glass_turn"
+        android:visibility="gone">
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+        <ImageView
+            android:id="@+id/glass_turn_img"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
+    </ViewFlipper>
+
     <FrameLayout
         android:id="@+id/tap_slot_0"
         android:layout_width="match_parent"

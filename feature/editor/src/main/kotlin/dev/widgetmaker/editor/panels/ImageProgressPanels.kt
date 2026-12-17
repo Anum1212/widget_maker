@@ -197,6 +197,7 @@ fun ProgressPanel(layer: Layer.Progress, tab: ProgressTab, state: EditorState, v
                 }
             }
             when (val s = layer.style) {
+                is ProgressStyle.Hourglass -> LabeledSlider("Waist", s.neck, 0.03f..0.2f, { v -> edit("neck") { it.copy(style = s.copy(neck = v)) } }, { "${(it * 100).roundToInt()}%" })
                 is ProgressStyle.Bar -> {
                     Segmented(
                         listOf(FillDirection.LeftToRight to "→", FillDirection.RightToLeft to "←", FillDirection.BottomToTop to "↑", FillDirection.TopToBottom to "↓"),
@@ -300,6 +301,7 @@ private fun styleKind(s: ProgressStyle) = when (s) {
     is ProgressStyle.Bar -> 0
     is ProgressStyle.Line -> 1
     is ProgressStyle.Ring -> if (s.sweep >= 359f) 2 else 3
+    is ProgressStyle.Hourglass -> -1
 }
 
 @Composable

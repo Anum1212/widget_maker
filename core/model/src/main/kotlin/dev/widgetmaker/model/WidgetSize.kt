@@ -31,7 +31,8 @@ object WidgetSize {
      */
     fun stretchTo(project: WidgetProject, ratio: Float): WidgetProject {
         val now = project.width / project.height
-        if (ratio <= 0f || abs(ratio - now) < 0.02f) return project
+        // A 3D tile keeps its shape; stretching would flatten the card.
+        if (project.depth != null || ratio <= 0f || abs(ratio - now) < 0.02f) return project
         return if (ratio > now) reshape(project, project.height * ratio, project.height)
         else reshape(project, project.width, project.width / ratio)
     }
@@ -160,6 +161,8 @@ object WidgetSize {
      * space around a small card grows with its widget instead of keeping the empty space.
      */
     fun trimmed(project: WidgetProject, room: Float = 6f): WidgetProject {
+        // A tilted 3D design needs its margins: the card leans and lifted layers shift into them.
+        if (project.depth != null) return project
         val shown = project.layers.filter { it.visible && it.opacity > 0f }
         if (shown.isEmpty()) return project
         var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE

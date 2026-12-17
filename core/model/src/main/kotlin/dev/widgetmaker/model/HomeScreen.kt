@@ -159,7 +159,10 @@ object DataUsage {
                 l.rules.forEach { cond(it.condition) }
                 when (l) {
                     is Layer.Text -> l.content.filterIsInstance<TextSegment.Chip>().forEach { out += it.data }
-                    is Layer.Progress -> out += l.source
+                    is Layer.Progress -> {
+                        out += l.source
+                        if (l.style is ProgressStyle.Hourglass) listOf(TimerField.Sand, TimerField.Fallen, TimerField.Flip, TimerField.Running).forEach { out += DataRef.Timer(it) }
+                    }
                     is Layer.MonthGrid -> out += DataRef.Date("yyyy-MM-dd")
                     is Layer.WordClock -> out += DataRef.Time("HH:mm")
                     // Album art changes with the song, so redraw when the song does.
@@ -176,6 +179,15 @@ object DataUsage {
     /** Device values that drift by themselves and are worth a redraw each minute, or each hour. */
     private val LiveDevice = setOf(DeviceField.RamUsed, DeviceField.RamFree, DeviceField.RamPercent, DeviceField.PhoneTemp, DeviceField.BtBattery, DeviceField.MediaVolume, DeviceField.RingVolume, DeviceField.Brightness)
     private val SlowDevice = setOf(DeviceField.StorageUsed, DeviceField.StorageFree, DeviceField.StoragePercent)
+
+    /** Fields that move every second while a song plays: the widget ticks for these while the screen is on. */
+    val LiveMedia = setOf(MediaField.Position, MediaField.Progress, MediaField.Remaining, MediaField.Lyric, MediaField.LyricOrArtist)
+
+    /** True when [project] shows the song's time, progress or lyrics. */
+    fun ticksWithMedia(project: WidgetProject): Boolean = refs(project).any { it is DataRef.NowPlaying && it.field in LiveMedia }
+
+    /** True when [project] shows lyrics, so they're worth looking up. */
+    fun showsLyrics(project: WidgetProject): Boolean = refs(project).any { it is DataRef.NowPlaying && (it.field == MediaField.Lyric || it.field == MediaField.LyricOrArtist) }
 
     /**
      * The fastest clock-driven redraw the widget needs. Battery, media and weather are pushed by

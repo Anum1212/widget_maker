@@ -14,6 +14,7 @@ import dev.widgetmaker.app.R
 import dev.widgetmaker.app.data.AssetRepository
 import dev.widgetmaker.app.data.ProjectLibraryImpl
 import dev.widgetmaker.app.providers.DeviceData
+import dev.widgetmaker.model.withTimer
 import dev.widgetmaker.model.DataSnapshot
 import dev.widgetmaker.model.DataUsage
 import dev.widgetmaker.model.Flips
@@ -51,6 +52,32 @@ import kotlin.math.roundToInt
  * - Callers decide when to draw (see [RefreshScheduler]). This class never schedules work itself.
  */
 object WidgetUpdater {
+    /** Widgets whose design shows the song's time, progress or lyric; the media listener redraws these every second. */
+    private val ticking = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    val mediaTicking: Boolean get() = ticking.isNotEmpty()
+
+    /** Widgets that are timers; [refreshTimers] redraws these while one runs. */
+    private val timers = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+    /** Redraws the timer widgets. Only those whose time, sand or turn changed are pushed again. */
+    suspend fun refreshTimers(context: Context) {
+        val ids = widgetIds(context).filter { it in timers }.toIntArray()
+        if (ids.isNotEmpty()) update(context, ids, force = false)
+    }
+
+    /** Redraws the widgets that show [projectId], right away (after a timer tap). */
+    suspend fun refreshProject(context: Context, projectId: String) {
+        val library = ProjectLibraryImpl.get(context.applicationContext)
+        val ids = widgetIds(context).filter { library.projectIdForWidget(it) == projectId }.toIntArray()
+        if (ids.isNotEmpty()) update(context, ids, force = true)
+    }
+
+    /** Redraws only the widgets that show the song's time, progress or lyric. */
+    fun refreshTicking(context: Context) {
+        val ids = widgetIds(context).filter { it in ticking }.toIntArray()
+        if (ids.isNotEmpty()) scope.launch { update(context, ids, force = false) }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
     private val lastSignature = mutableMapOf<Int, Any>()
@@ -84,6 +111,8 @@ object WidgetUpdater {
     }
 
     fun forget(id: Int) {
+        ticking -= id
+        timers -= id
         synchronized(lastSignature) { lastSignature.remove(id) }
         synchronized(lastShown) { lastShown.remove(id) }
     }
@@ -94,6 +123,9 @@ object WidgetUpdater {
         val library = ProjectLibraryImpl.get(app)
         val notes = dev.widgetmaker.app.data.NoteBook.get(app)
         val renderer = WidgetRenderer(FileRenderAssets(AssetRepository.assetsDir(app)) { dev.widgetmaker.app.providers.phoneImage(it) }) // reuses Paints; one per pass
+        // Sand that stays level as the phone tilts (only while a timer runs; see TimerService).
+        val sway = dev.widgetmaker.render.PhoneSway.angle
+        renderer.sway = sway
         // Each placed widget shows its own design. Designs shared by several widgets are read once.
         val loaded = mutableMapOf<String, Pair<WidgetProject, DataSnapshot>>()
         for (id in ids) {
@@ -103,8 +135,10 @@ object WidgetUpdater {
                 val device = DeviceData.get(app)
                 // Steps only update while something reads the sensor, so take a fresh reading for designs that show them.
                 if (dev.widgetmaker.model.DataRef.Steps in DataUsage.refs(bound)) device.steps.readOnce()
-                bound to device.snapshot(bound.state)
+                bound to device.snapshot(bound.state).withTimer(bound.timer)
             }
+            if (DataUsage.ticksWithMedia(project)) ticking += id else ticking -= id
+            if (project.timer != null) timers += id else timers -= id
             val values = DataUsage.signature(project, data)
             val opts = mgr.getAppWidgetOptions(id)
             val sizes = sizesDp(opts, project)
@@ -112,6 +146,7 @@ object WidgetUpdater {
             val signature = listOf(
                 values, sizes, mode, (data as? dev.widgetmaker.app.providers.DeviceSnapshot)?.media?.artKey,
                 if (GlassBackdrop.usesFrost(project)) GlassBackdrop.signature(app, id) else null,
+                if (dev.widgetmaker.model.Glasses.sways(project)) kotlin.math.round(sway) else null,
             )
             if (!force && synchronized(lastSignature) { lastSignature[id] } == signature) continue
             // Flip cards whose data changed since the last draw turn over (not after edits or resizes).
@@ -176,6 +211,8 @@ object WidgetUpdater {
         else Flips.cards(project, data).filter { it.group.id in flipping && it.upright }.take(MAX_FLIP_CARDS)
         // Under the animation the widget shows each card halfway: new top half, old bottom half.
         val halfway = if (old == null) emptyMap() else cards.associate { it.group.id to FlipFrame(old, 0.5f) }
+        // An hourglass starting a new glass: the launcher plays the turn-over, so the picture leaves it out.
+        val glass = if (dev.widgetmaker.model.Glasses.turning(data)) dev.widgetmaker.model.Glasses.find(project, data).firstOrNull() else null
 
         val listed = listedNotes(project, data)
 
@@ -186,15 +223,30 @@ object WidgetUpdater {
             val backdrop = if (frosted) GlassBackdrop.forView(context, id, w, h, Placement.compute(mode, project.width, project.height, w.toFloat(), h.toFloat())) else null
             // A note becomes a scrolling list on top of the picture, so the picture leaves its text out.
             renderer.listedNotes = listed.map { it.id }.toSet()
+            renderer.hidden = setOfNotNull(glass?.layer?.id)
             val r = try {
                 BitmapRenderer.render(project, w, h, data, renderer, mode, maxPixels = budget, flips = halfway, backdrop = backdrop)
             } finally {
                 renderer.listedNotes = emptySet()
+                renderer.hidden = emptySet()
             }
             return RemoteViews(context.packageName, R.layout.widget_root).apply {
                 val note = listed.firstOrNull()
                 if (note == null) setViewVisibility(R.id.note_box, android.view.View.GONE) else noteList(context, id, project.id, note, r.placement, w, h, renderer)
                 setImageViewBitmap(R.id.widget_image, r.bitmap)
+                if (glass != null) {
+                    // The old glass and the new one turn over together; the old one fades out as it goes.
+                    val box = r.placement.map(glass.bounds)
+                    for (v in intArrayOf(R.id.glass_turn_out, R.id.glass_turn)) setViewPadding(v, box.left.roundToInt().coerceIn(0, w), box.top.roundToInt().coerceIn(0, h), (w - box.right.roundToInt()).coerceIn(0, w), (h - box.bottom.roundToInt()).coerceIn(0, h))
+                    val px = r.placement.scale * r.bitmap.width / w
+                    setImageViewBitmap(R.id.glass_turn_old, BitmapRenderer.layerImage(glass, dev.widgetmaker.model.Glasses.still(data, turned = false), px, renderer))
+                    setImageViewBitmap(R.id.glass_turn_img, BitmapRenderer.layerImage(glass, dev.widgetmaker.model.Glasses.still(data, turned = true), px, renderer))
+                    for (v in intArrayOf(R.id.glass_turn_out, R.id.glass_turn)) {
+                        setViewVisibility(v, android.view.View.VISIBLE)
+                        setDisplayedChild(v, 0)
+                        setDisplayedChild(v, 1)
+                    }
+                }
                 // Empty space opens what the widget is mostly about; a widget with no data opens its design.
                 setOnClickPendingIntent(R.id.widget_root, whole?.let { pendingFor(context, id, MAX_TAP_SLOTS, it, project, null) } ?: openEditor(context, id, project.id))
                 // Flip cards: the old top half falls, then the new bottom half rises over the halfway image.
@@ -346,6 +398,18 @@ object WidgetUpdater {
             TapAction.Flashlight -> PendingIntent.getBroadcast(
                 context, request, Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_TORCH), flags,
             )
+            TapAction.Seek -> PendingIntent.getActivity(context, request, Intent(context, SeekActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+            is TapAction.Timer -> {
+                // A timer that isn't set yet has nothing to start: its play key opens the setup too.
+                val setup = action.command == dev.widgetmaker.model.TimerCommand.Setup ||
+                    (action.command == dev.widgetmaker.model.TimerCommand.Toggle && (project.timer?.setSec ?: 0) <= 0)
+                if (setup) PendingIntent.getActivity(context, request, dev.widgetmaker.app.timer.TimerSetupActivity.intent(context, projectId), flags)
+                else PendingIntent.getBroadcast(
+                    context, request,
+                    Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_TIMER).putExtra(StudioWidgetProvider.EXTRA_KEY, action.command.name).putExtra(StudioWidgetProvider.EXTRA_PROJECT, projectId),
+                    flags,
+                )
+            }
             is TapAction.Media -> PendingIntent.getBroadcast(
                 context, request,
                 Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_MEDIA).putExtra(StudioWidgetProvider.EXTRA_KEY, action.command.name),

@@ -41,6 +41,7 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val layerPaint = Paint()
     private val cache = RenderCache()
+    private val hourglass = HourglassDrawer(cache)
     private val text = TextRenderer(assets, cache)
     /** Draws notes layers; also used for the home screen's scrolling note rows. */
     val notes = NotesPainter(assets)
@@ -49,6 +50,10 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
      * the list sits on top of the picture.
      */
     var listedNotes: Set<String> = emptySet()
+    /** Layers left out of the picture because an animation on top shows them (an hourglass turning over). */
+    var hidden: Set<String> = emptySet()
+    /** How far, in degrees, a swaying hourglass's sand turns on screen to stay level as the phone tilts. */
+    var sway: Float = 0f
     /** Flip cards mid-turn during the current [draw] call, by group id. */
     private var flips: Map<String, FlipFrame> = emptyMap()
     private val shadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
@@ -77,6 +82,8 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         flips: Map<String, FlipFrame> = emptyMap(),
         /** The wallpaper behind the widget, for frosted layers. Without it they frost only the layers underneath. */
         backdrop: Backdrop? = null,
+        /** Extra lean in degrees (x: top away, y: right away) on top of the design's own, from the phone's tilt. */
+        tilt: Pair<Float, Float>? = null,
     ) {
         this.flips = flips
         this.project = project
@@ -87,7 +94,21 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         canvas.scale(scale, scale)
         if (clip) canvas.clipRect(0f, 0f, project.width, project.height)
         try {
-            for (layer in project.layers) drawLayer(canvas, layer, data)
+            val depth = project.depth
+            if (depth == null) for (layer in project.layers) drawLayer(canvas, layer, data)
+            else {
+                val rx = depth.tiltX + (tilt?.first?.takeIf { it.isFinite() } ?: 0f)
+                val ry = depth.tiltY + (tilt?.second?.takeIf { it.isFinite() } ?: 0f)
+                for (layer in project.layers) {
+                    val m = lean(project.width / 2f, project.height / 2f, rx, ry, depth.layers[layer.id] ?: 0f)
+                    val s = canvas.save()
+                    canvas.concat(m)
+                    val outer = localToDesign
+                    localToDesign = Matrix(outer).apply { preConcat(m) }
+                    try { drawLayer(canvas, layer, data) } finally { localToDesign = outer }
+                    canvas.restoreToCount(s)
+                }
+            }
         } finally {
             this.flips = emptyMap()
             this.project = null
@@ -96,10 +117,30 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         canvas.restoreToCount(save)
     }
 
+    private val camera = android.graphics.Camera()
+
+    /**
+     * A card leaning back [rx]° and turned [ry]° around its center ([cx], [cy]), seen in perspective,
+     * with a layer lifted [lift] units off it toward the viewer.
+     */
+    private fun lean(cx: Float, cy: Float, rx: Float, ry: Float, lift: Float): Matrix {
+        val m = Matrix()
+        camera.save()
+        camera.rotateX(rx)
+        camera.rotateY(-ry)
+        camera.translate(0f, 0f, -lift)
+        camera.getMatrix(m)
+        camera.restore()
+        m.preTranslate(-cx, -cy)
+        m.postTranslate(cx, cy)
+        return m
+    }
+
     /** Draws [layer] in its parent's space (applies its frame transform). */
     fun drawLayer(canvas: Canvas, layer: Layer, data: DataSnapshot) {
         if (stopped) return
         if (stopAt != null && layer.id == stopAt) { stopped = true; return }
+        if (layer.id in hidden) return
         val l = RuleEngine.apply(layer, data)
         if (!l.visible || l.opacity <= 0f) return
         // Clock-hand groups turn with the live time, on top of their own rotation.
@@ -381,6 +422,7 @@ class WidgetRenderer(val assets: RenderAssets = DefaultRenderAssets()) {
         val frac = layer.fraction(data)
         val glow = if (layer.glow > 0f) dev.widgetmaker.model.TextLooks.mainColor(layer.fill).value else 0
         when (val s = layer.style) {
+            is ProgressStyle.Hourglass -> hourglass.draw(canvas, layer, s, data, sway)
             is ProgressStyle.Bar -> if (s.pattern != ProgressPattern.Solid) drawCells(canvas, layer, s, frac, glow) else {
                 val path = cache.shapePath(layer.shape, w, h)
                 layer.track?.let {

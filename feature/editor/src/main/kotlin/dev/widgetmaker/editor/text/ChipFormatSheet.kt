@@ -202,6 +202,10 @@ fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> 
                     StyleGrid(dev.widgetmaker.model.SunField.entries.map { DataRef.Sun(it) to it.label }, r, data) { set(it) }
                     SunSource()
                 }
+                is DataRef.Timer -> {
+                    StyleGrid(dev.widgetmaker.model.TimerField.entries.map { DataRef.Timer(it) to it.label }, r, data) { set(it) }
+                    Text("This widget's own timer. Tap the widget's time on the home screen to set it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 DataRef.ScreenTime -> ScreenTimeSource()
                 is DataRef.Countdown -> {
                     // Same event, other parts: days, hours, minutes, all of it, its name or its date.
@@ -298,7 +302,7 @@ fun WeatherSource() {
             Column(Modifier.weight(1f)) {
                 Text("Online weather", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "From Open-Meteo: free, no account. Only your rough location, or the city you pick, is sent.",
+                    "From Open-Meteo, with air quality from aqicn.org or Open-Meteo: free, no account. Only your rough location, or the city you pick, is sent.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

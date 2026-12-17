@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import dev.widgetmaker.model.withTimer
 import dev.widgetmaker.app.data.AssetRepository
 import dev.widgetmaker.app.data.ProjectLibraryImpl
 import dev.widgetmaker.app.providers.DeviceData
@@ -162,7 +163,7 @@ class WidgetConfigureActivity : ComponentActivity() {
     /** [project] drawn by the real renderer into an area of [ratio], placed with [mode]. */
     @Composable
     private fun Preview(project: WidgetProject, mode: ScaleMode, ratio: Float, renderer: WidgetRenderer) {
-        val data = remember(project) { DeviceData.get(this).snapshot(project.state) }
+        val data = remember(project) { DeviceData.get(this).snapshot(project.state).withTimer(project.timer) }
         val shown = remember(project, mode, ratio) { dev.widgetmaker.model.WidgetSize.trimmed(project).let { if (mode == ScaleMode.Stretch) dev.widgetmaker.model.WidgetSize.stretchTo(it, ratio) else it } }
         Canvas(
             Modifier.fillMaxWidth().aspectRatio(ratio).clip(MaterialTheme.shapes.medium)

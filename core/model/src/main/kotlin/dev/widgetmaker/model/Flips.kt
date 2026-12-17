@@ -45,3 +45,90 @@ object Flips {
             refs.any { r -> old.resolve(r).let { o -> new.resolve(r).let { n -> o.text != n.text || o.bool != n.bool } } }
         }.map { it.group.id }.toSet()
 }
+
+/**
+ * An hourglass as placed in the widget. [parent] maps its parent's space to design units, and
+ * [bounds] is its box in design units. A 180° turn about the box's middle keeps it in the same box.
+ */
+class GlassPlace(val layer: Layer.Progress, val parent: Affine, val bounds: Rect)
+
+/** Finds the hourglasses, so the home screen can turn them over as one smooth animation. */
+object Glasses {
+    /** Visible hourglasses, after rules, in drawing order. */
+    fun find(project: WidgetProject, data: DataSnapshot): List<GlassPlace> {
+        val out = mutableListOf<GlassPlace>()
+        fun walk(layers: List<Layer>, parent: Affine) {
+            for (raw in layers) {
+                val l = RuleEngine.apply(raw, data)
+                if (!l.visible || l.opacity <= 0f) continue
+                if (l is Layer.Group) walk(LayoutEngine.arrange(l), parent * l.frame.toParent())
+                else if (l is Layer.Progress && l.style is ProgressStyle.Hourglass) {
+                    val world = parent * l.frame.toParent()
+                    val pts = listOf(Vec2(0f, 0f), Vec2(l.frame.width, 0f), Vec2(l.frame.width, l.frame.height), Vec2(0f, l.frame.height)).map(world::map)
+                    out += GlassPlace(l, parent, Rect(pts.minOf { it.x }, pts.minOf { it.y }, pts.maxOf { it.x }, pts.maxOf { it.y }))
+                }
+            }
+        }
+        walk(project.layers, Affine.Identity)
+        return out
+    }
+
+    /** True in the moment a new glass begins, while the old one turns over. */
+    fun turning(data: DataSnapshot): Boolean = (data.resolve(DataRef.Timer(TimerField.Flip)).number ?: 1.0) < 1.0
+
+    /** The old glass before it turns ([turned] false) or the new one after, both still while turning. */
+    fun still(data: DataSnapshot, turned: Boolean): DataSnapshot {
+        val flip = DataRef.Timer(TimerField.Flip)
+        val running = DataRef.Timer(TimerField.Running)
+        return DataSnapshot { ref ->
+            when (ref) {
+                flip -> if (turned) DataValue("1", number = 1.0) else DataValue("0", number = 0.0)
+                running -> DataValue("", bool = false)
+                else -> data.resolve(ref)
+            }
+        }
+    }
+
+    private fun all(layers: List<Layer>): List<Layer.Progress> = layers.flatMap { l ->
+        when {
+            l is Layer.Group -> all(l.children)
+            l is Layer.Progress && l.style is ProgressStyle.Hourglass -> listOf(l)
+            else -> emptyList()
+        }
+    }
+
+    /** True if an hourglass in [project] keeps its sand level as the phone tilts. */
+    fun sways(project: WidgetProject): Boolean = all(project.layers).any { (it.style as ProgressStyle.Hourglass).sway }
+
+    /** True if [project] has an hourglass. */
+    fun has(project: WidgetProject): Boolean = all(project.layers).isNotEmpty()
+
+    /** The sand of [project]'s first hourglass. */
+    fun sandOf(project: WidgetProject): Fill? = all(project.layers).firstOrNull()?.fill
+
+    /** Sand colors to pick from, light to deep so a heap shades from its top down. */
+    val sands: List<Pair<String, Fill>> = listOf(
+        "Gold" to sandFill(0xFFFFE08A, 0xFFE0A030),
+        "Peach" to sandFill(0xFFF5A06E, 0xFFE8506E),
+        "Blue" to sandFill(0xFF8FB0F2, 0xFF4F78D8),
+        "Violet" to sandFill(0xFFB79CFF, 0xFF6A4BF0),
+        "Mint" to sandFill(0xFF9FF0D0, 0xFF2FB98A),
+        "Rose" to sandFill(0xFFFFB3C8, 0xFFE0567F),
+        "Snow" to sandFill(0xFFFFFFFF, 0xFFC9D2DE),
+    )
+
+    private fun sandFill(top: Long, bottom: Long): Fill =
+        Fill.Linear(listOf(ColorStop(0f, Argb.hex(top)), ColorStop(1f, Argb.hex(bottom))), 90f)
+
+    /** [project] with every hourglass's sand in [fill]. */
+    fun withSand(project: WidgetProject, fill: Fill): WidgetProject {
+        fun map(layers: List<Layer>): List<Layer> = layers.map { l ->
+            when {
+                l is Layer.Group -> l.copy(children = map(l.children))
+                l is Layer.Progress && l.style is ProgressStyle.Hourglass -> l.copy(fill = fill)
+                else -> l
+            }
+        }
+        return project.copy(layers = map(project.layers))
+    }
+}
