@@ -12,6 +12,10 @@ enum class GaugeSource(
     val icon: String,
     /** Battery: more is good. RAM, storage, heat: more is bad, so the level colors flip. */
     val higherIsBetter: Boolean,
+    /** What the number reads, when it differs from what fills the gauge (data: GB used, while the gauge fills by share of the plan). */
+    val shows: DataRef? = null,
+    /** What a tap on the widget does (data gauges open the plan popup). */
+    val tap: TapAction? = null,
 ) {
     Battery("Battery", DataRef.Battery(BatteryField.Percent), 0f, 100f, "battery", true),
     Ram("RAM", DataRef.Device(DeviceField.RamPercent), 0f, 100f, "memory", false),
@@ -21,9 +25,11 @@ enum class GaugeSource(
     MediaVolume("Media volume", DataRef.Device(DeviceField.MediaVolume), 0f, 100f, "volume_up", true),
     RingVolume("Ring volume", DataRef.Device(DeviceField.RingVolume), 0f, 100f, "bell", true),
     Brightness("Brightness", DataRef.Device(DeviceField.Brightness), 0f, 100f, "brightness", true),
-    Daylight("Daylight", DataRef.Sun(SunField.DayProgress), 0f, 100f, "sun", true);
+    Daylight("Daylight", DataRef.Sun(SunField.DayProgress), 0f, 100f, "sun", true),
+    MobileData("Mobile data", DataRef.Device(DeviceField.MobileDataPercent), 0f, 100f, "data", false, DataRef.Device(DeviceField.MobileDataUsed), TapAction.DataPlan),
+    WifiData("Wi-Fi data", DataRef.Device(DeviceField.WifiDataPercent), 0f, 100f, "wifi", false, DataRef.Device(DeviceField.WifiDataUsed), TapAction.DataPlan);
 
-    val target: GaugeTarget get() = GaugeTarget(label, ref, min, max, icon, higherIsBetter)
+    val target: GaugeTarget get() = GaugeTarget(label, ref, min, max, icon, higherIsBetter, chip = shows, tap = tap)
 
     val hint: String
         get() = when (this) {
@@ -36,6 +42,8 @@ enum class GaugeSource(
             MediaVolume -> "Music and video volume"
             RingVolume -> "Ringtone volume"
             Brightness -> "Screen brightness"
+            MobileData -> "SIM data used out of your plan. Tap the widget to set the plan or reset it"
+            WifiData -> "Wi-Fi data used. Tap the widget to reset it or set when the gauge is full"
         }
 
     companion object {
@@ -55,6 +63,10 @@ data class GaugeTarget(
     val suffix: String = "",
     /** Shown in place of the label text, when the name is itself live (a countdown's event). */
     val labelChip: TextSegment? = null,
+    /** What the number shows, when not [ref]. */
+    val chip: DataRef? = null,
+    /** Put on the widget when it has no tap of its own. */
+    val tap: TapAction? = null,
 )
 
 object Gauge {
@@ -96,7 +108,9 @@ object Gauge {
     fun retarget(project: WidgetProject, from: GaugeTarget, to: GaugeTarget): WidgetProject {
         if (from == to) return project
         val flip = from.higherIsBetter != to.higherIsBetter
-        return project.copy(name = project.name.replace(from.label, to.label), layers = project.layers.map { retarget(it, from, to, flip) })
+        val layers = project.layers.map { retarget(it, from, to, flip) }
+            .map { l -> if (to.tap != null && (l.tapAction == null || l.tapAction == from.tap)) l.withTapAction(to.tap) else if (from.tap != null && l.tapAction == from.tap) l.withTapAction(null) else l }
+        return project.copy(name = project.name.replace(from.label, to.label), layers = layers)
     }
 
     /** One layer (and its children): what [retarget] does to a whole design. */
@@ -116,7 +130,7 @@ object Gauge {
             is Layer.Text -> l.copy(
                 content = l.content.map { seg ->
                     when (seg) {
-                        is TextSegment.Chip -> if (seg.data == from.ref) listOf(TextSegment.Chip(to.ref)) + to.suffix.takeIf { it.isNotEmpty() }?.let { listOf(TextSegment.Plain(it)) }.orEmpty() else listOf(seg)
+                        is TextSegment.Chip -> if (seg.data == from.ref || seg.data == from.chip) listOf(TextSegment.Chip(to.chip ?: to.ref)) + to.suffix.takeIf { it.isNotEmpty() }?.let { listOf(TextSegment.Plain(it)) }.orEmpty() else listOf(seg)
                         is TextSegment.Plain -> if (!seg.text.equals(from.label, ignoreCase = true)) listOf(seg) else listOf(to.labelChip ?: TextSegment.Plain(to.label))
                     }
                 }.flatten(),

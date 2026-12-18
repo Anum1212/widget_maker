@@ -1,5 +1,7 @@
 package dev.widgetmaker.editor.gallery
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -518,7 +520,7 @@ private fun GaugeSourceDialog(onDismiss: () -> Unit, onCountdown: () -> Unit, on
         onDismissRequest = onDismiss,
         title = { Text("What should it show?") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 GaugeSource.entries.forEach { g ->
                     androidx.compose.material3.ListItem(
                         headlineContent = { Text(g.label) },

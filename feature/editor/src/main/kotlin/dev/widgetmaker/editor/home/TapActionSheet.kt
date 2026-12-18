@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FlashlightOn
@@ -95,6 +96,7 @@ fun TapAction?.describe(appLabel: (String) -> String = { it }): String = when (t
     TapAction.OpenEditor -> "Opens Widget Studio"
     TapAction.OpenNote -> "Opens the note"
     TapAction.Seek -> "Opens a slider to move through the song"
+    TapAction.DataPlan -> "Opens your data plan: size, reset and usage access"
     is TapAction.Timer -> when (command) {
         dev.widgetmaker.model.TimerCommand.Toggle -> "Starts or pauses the timer"
         dev.widgetmaker.model.TimerCommand.Reset -> "Resets the timer"
@@ -148,6 +150,7 @@ fun TapActionSheet(layer: Layer, vm: EditorViewModel, onDismiss: () -> Unit) {
             Option(Icons.Rounded.Replay10, "Back 10 seconds", null, current == TapAction.Media(MediaCommand.Back10)) { set(TapAction.Media(MediaCommand.Back10)) }
             Option(Icons.Rounded.Forward10, "Forward 10 seconds", null, current == TapAction.Media(MediaCommand.Forward10)) { set(TapAction.Media(MediaCommand.Forward10)) }
             Option(Icons.Rounded.LinearScale, "Move through the song", "Opens a slider over the home screen", current == TapAction.Seek) { set(TapAction.Seek) }
+            Option(Icons.Rounded.SwapVert, "Data plan", "Set the mobile plan size or reset the data count", current == TapAction.DataPlan) { set(TapAction.DataPlan) }
             val key = (current as? TapAction.ToggleState)?.key ?: layer.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "toggle" }
             Option(
                 Icons.Rounded.ToggleOn, "Switch on / off",

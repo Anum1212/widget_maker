@@ -399,6 +399,7 @@ object WidgetUpdater {
                 context, request, Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_TORCH), flags,
             )
             TapAction.Seek -> PendingIntent.getActivity(context, request, Intent(context, SeekActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+            TapAction.DataPlan -> PendingIntent.getActivity(context, request, Intent(context, DataPlanActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
             is TapAction.Timer -> {
                 // A timer that isn't set yet has nothing to start: its play key opens the setup too.
                 val setup = action.command == dev.widgetmaker.model.TimerCommand.Setup ||

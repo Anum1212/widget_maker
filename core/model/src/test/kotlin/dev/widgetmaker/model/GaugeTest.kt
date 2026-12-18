@@ -26,6 +26,21 @@ class GaugeTest {
         assertEquals("memory", layers.filterIsInstance<Layer.Icon>().single().icon)
     }
 
+    @Test fun mobileDataFillsByPlanAndShowsGb() {
+        val p = Gauge.retarget(gauge("ga_circle_plain").build(), GaugeSource.Battery, GaugeSource.MobileData)
+        val layers = all(p.layers)
+        assertEquals(DataRef.Device(DeviceField.MobileDataPercent), layers.filterIsInstance<Layer.Progress>().single().source)
+        val chips = layers.filterIsInstance<Layer.Text>().flatMap { it.content }.filterIsInstance<TextSegment.Chip>().map { it.data }
+        assertTrue(DataRef.Device(DeviceField.MobileDataUsed) in chips)
+        assertTrue(DataRef.Device(DeviceField.MobileDataPercent) !in chips)
+        assertTrue(p.layers.all { it.tapAction == TapAction.DataPlan })
+        // And on to Wi-Fi, then back to the battery: the number follows and the plan tap goes away.
+        val back = Gauge.retarget(Gauge.retarget(p, GaugeSource.MobileData, GaugeSource.WifiData), GaugeSource.WifiData, GaugeSource.Battery)
+        val backChips = all(back.layers).filterIsInstance<Layer.Text>().flatMap { it.content }.filterIsInstance<TextSegment.Chip>().map { it.data }
+        assertTrue(DataRef.Battery(BatteryField.Percent) in backChips)
+        assertTrue(back.layers.none { it.tapAction == TapAction.DataPlan })
+    }
+
     @Test fun levelColorsFlipForRam() {
         val p = Gauge.retarget(gauge("ga_line_dashed").build(), GaugeSource.Battery, GaugeSource.Ram)
         val bar = all(p.layers).filterIsInstance<Layer.Progress>().single()

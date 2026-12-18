@@ -57,6 +57,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Screen time leaves out the home screen app. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <!-- Widget taps open the clock, calendar and battery screens. -->
         <intent>
             <action android:name="android.intent.action.SHOW_ALARMS" />
@@ -153,6 +158,14 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- The data plan popup a data gauge opens. -->
+        <activity
+            android:name=".widget.DataPlanActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 

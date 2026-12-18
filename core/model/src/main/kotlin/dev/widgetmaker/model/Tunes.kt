@@ -74,8 +74,8 @@ object Tunes {
 
     private fun frosted(l: Layer.Shape, amount: Float = 14f) = l.copy(frost = amount)
 
-    private fun d(key: String, title: String, cols: Int, rows: Int, topic: Topic = Topic.Music, build: () -> List<Layer>) =
-        MixKit.Design(key, title, cols, rows, setOf(topic), pack = "Tunes", keyPrefix = "tu", build = build)
+    private fun d(key: String, title: String, cols: Int, rows: Int, topic: Topic = Topic.Music, pack: String = "Tunes", build: () -> List<Layer>) =
+        MixKit.Design(key, title, cols, rows, setOf(topic), pack = pack, keyPrefix = "tu", build = build)
 
     private val purple = lin(0xFFF4C6F0, 0xFF8C7BF0, 0f)
 
@@ -195,7 +195,7 @@ object Tunes {
     }
 
     /** Battery as a glass orb with a ring of ticks. */
-    private val tickBattery = d("tick_battery", "Glass orb battery", 2, 2, Topic.Battery) {
+    private val tickBattery = d("tick_battery", "Glass orb battery", 2, 2, Topic.Battery, pack = "Glass") {
         val charging = Condition.Compare(DataRef.Battery(BatteryField.Charging), CompareOp.Equals, Operand.Bool(true))
         fun onlyCharging(l: Layer) = when (l) {
             is Layer.Icon -> l.copy(visible = false, rules = listOf(VisualRule(newId(), charging, listOf(Effect.SetVisible(true)))))
@@ -215,7 +215,7 @@ object Tunes {
     }
 
     /** Weather as a glass orb: the sky, then the temperature and conditions. */
-    private val weatherOrb = d("weather_orb", "Glass orb weather", 2, 2, Topic.Weather) {
+    private val weatherOrb = d("weather_orb", "Glass orb weather", 2, 2, Topic.Weather, pack = "Glass") {
         listOf(
             frosted(o(6f, 6f, 148f, 148f, lin(0xB3A9B8C8, 0x80788DA5, 135f), st = sk(1f, 0x66FFFFFF), name = "Glass")),
             t(34f, 30f, 92f, 12f, 9f, City, col = 0xE6FFFFFF, al = L, name = "City"),

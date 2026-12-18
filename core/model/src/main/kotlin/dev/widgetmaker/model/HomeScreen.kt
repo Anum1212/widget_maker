@@ -177,8 +177,11 @@ object DataUsage {
     }
 
     /** Device values that drift by themselves and are worth a redraw each minute, or each hour. */
-    private val LiveDevice = setOf(DeviceField.RamUsed, DeviceField.RamFree, DeviceField.RamPercent, DeviceField.PhoneTemp, DeviceField.BtBattery, DeviceField.MediaVolume, DeviceField.RingVolume, DeviceField.Brightness)
-    private val SlowDevice = setOf(DeviceField.StorageUsed, DeviceField.StorageFree, DeviceField.StoragePercent)
+    private val LiveDevice = setOf(DeviceField.RamUsed, DeviceField.RamFree, DeviceField.RamPercent, DeviceField.PhoneTemp, DeviceField.BtBattery, DeviceField.MediaVolume, DeviceField.RingVolume, DeviceField.Brightness,
+        DeviceField.MobileDataUsed, DeviceField.MobileDataLeft, DeviceField.MobileDataPercent, DeviceField.WifiDataUsed, DeviceField.WifiDataPercent)
+    private val SlowDevice = setOf(DeviceField.StorageUsed, DeviceField.StorageFree, DeviceField.StoragePercent,
+        DeviceField.App1Name, DeviceField.App1Time, DeviceField.App1Share, DeviceField.App2Name, DeviceField.App2Time, DeviceField.App2Share,
+        DeviceField.App3Name, DeviceField.App3Time, DeviceField.App3Share, DeviceField.Apps12Share, DeviceField.Apps123Share)
 
     /** Fields that move every second while a song plays: the widget ticks for these while the screen is on. */
     val LiveMedia = setOf(MediaField.Position, MediaField.Progress, MediaField.Remaining, MediaField.Lyric, MediaField.LyricOrArtist)

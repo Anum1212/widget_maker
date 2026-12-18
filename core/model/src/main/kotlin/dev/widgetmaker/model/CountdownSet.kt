@@ -21,7 +21,7 @@ internal object CountdownSet {
     private class Co(val design: MixKit.Design, val build: (CountdownEvent, CountdownUnit) -> List<Layer>)
 
     private fun co(key: String, title: String, cols: Int, rows: Int, build: (CountdownEvent, CountdownUnit) -> List<Layer>) =
-        Co(MixKit.Design(key, title, cols, rows, setOf(Topic.Date), pack = PACK) { build(CountdownEvent.newYear(), CountdownUnit.Full) }, build)
+        Co(MixKit.Design(key, title, cols, rows, emptySet(), pack = PACK) { build(CountdownEvent.newYear(), CountdownUnit.Full) }, build)
 
     private fun cd(e: CountdownEvent, f: CountdownField) = TextSegment.Chip(DataRef.Countdown(e, f))
 

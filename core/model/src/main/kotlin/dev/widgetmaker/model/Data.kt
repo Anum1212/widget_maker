@@ -164,6 +164,27 @@ enum class Sky {
     RingVolume("Ring volume", DataValue("80%", number = 80.0)),
     /** Screen brightness from the slider, 0 to 100. */
     Brightness("Brightness", DataValue("45%", number = 45.0)),
+    /** Mobile data used since the plan started (number: GB). Needs usage access for a full count. */
+    MobileDataUsed("Mobile data used", DataValue("3.2 GB", number = 3.2)),
+    MobileDataLeft("Mobile data left", DataValue("6.8 GB", number = 6.8)),
+    /** Share of the mobile plan used, 0 to 100. */
+    MobileDataPercent("Mobile data used %", DataValue("32%", number = 32.0)),
+    WifiDataUsed("Wi-Fi data used", DataValue("18 GB", number = 18.0)),
+    /** Share of the Wi-Fi amount that fills the gauge, 0 to 100. */
+    WifiDataPercent("Wi-Fi data used %", DataValue("18%", number = 18.0)),
+    /** The apps used most today, by time on screen. Needs usage access. Share is of today's screen time. */
+    App1Name("Most used app", DataValue("YouTube")),
+    App1Time("Most used app time", DataValue("2h 41m", number = 161.0)),
+    App1Share("Most used app share", DataValue("50%", number = 50.0)),
+    App2Name("Second app", DataValue("Instagram")),
+    App2Time("Second app time", DataValue("1h 18m", number = 78.0)),
+    App2Share("Second app share", DataValue("24%", number = 24.0)),
+    App3Name("Third app", DataValue("WhatsApp")),
+    App3Time("Third app time", DataValue("26m", number = 26.0)),
+    App3Share("Third app share", DataValue("8%", number = 8.0)),
+    /** Shares added up, so rings stacked from 12 o'clock draw one donut: the top two, then the top three. */
+    Apps12Share("Top 2 apps share", DataValue("74%", number = 74.0)),
+    Apps123Share("Top 3 apps share", DataValue("82%", number = 82.0)),
 }
 /** [MinutesUntil] is numeric, for rules like "event starts in under 15 minutes". */
 /** [StartTime] is "3:00 PM", [StartTime24] is "15:00". */

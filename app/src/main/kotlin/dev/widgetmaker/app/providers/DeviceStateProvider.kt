@@ -48,6 +48,8 @@ class DeviceStateProvider(private val context: Context) {
             put(DeviceField.BluetoothAudio, DataValue(bluetoothAudioName()))
             putAll(memoryAndStorage())
             putAll(levels())
+            putAll(DataUsage.get(context).fields())
+            putAll(AppUsage.get(context).fields())
             phoneTemperature()?.let { put(DeviceField.PhoneTemp, DataValue("${it.toInt()}°", number = it)) }
             put(DeviceField.WifiName, DataValue(wifiName()))
             val (btName, btBattery) = bluetoothDevice()

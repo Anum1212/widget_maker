@@ -96,7 +96,7 @@ object TimerSet {
                 val p = MixKit.project(title, cols, rows, build()).copy(timer = TimerRun(1500, pausedLeftMs = 1_044_000L))
                 if (depth == null) p else p.copy(depth = Depth(layers = p.layers.mapNotNull { l -> depth[l.name]?.let { l.id to it } }.toMap()))
             },
-            pack = PACK, topics = setOf(Topic.Clock),
+            pack = PACK, topics = emptySet(),
         )
     }
 

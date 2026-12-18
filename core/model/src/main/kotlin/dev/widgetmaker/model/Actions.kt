@@ -37,6 +37,10 @@ sealed interface TapAction {
     /** Start/pause, reset, or open the time setup of the widget's timer. */
     @Serializable @SerialName("timer")
     data class Timer(val command: TimerCommand) : TapAction
+
+    /** Opens the data plan popup: plan size, reset, and usage access. */
+    @Serializable @SerialName("dataPlan")
+    data object DataPlan : TapAction
 }
 
 @Serializable

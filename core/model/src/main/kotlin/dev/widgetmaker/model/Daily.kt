@@ -680,5 +680,52 @@ internal object DailySet {
             } + listOf(o(14f, 202f, 104f, 104f, s(navy), name = "Face")) +
                 MixKit.hands(104f, 14f, 202f, hour = ice, minute = 0xFFFFFFFF, center = ice)
         },
+        da("soft_card", "Soft card: weather, date and time", 2, 2, Weather, Date, Clock) {
+            val ink = 0xFF111214L
+            listOf(
+                r(0f, 0f, 160f, 160f, s(0xFFE9EAEE), 26f, name = "Card").glow(0x40000000, 10f, 4f),
+                t(16f, 14f, 86f, 42f, 36f, Tmp, wt = 600, col = ink, font = "inter", al = L, name = "Temperature"),
+                sky(104f, 16f, 44f, 36f, tint = null),
+                ic("location", 16f, 58f, 14f, 14f, 0xFF55585EL),
+                t(33f, 55f, 110f, 20f, 13f, City, wt = 400, col = 0xFF55585EL, font = "inter", al = L, name = "Place"),
+                t(14f, 96f, 132f, 18f, 11f, D("EEE, MMMM d"), wt = 400, col = ink, font = "inter", al = R, name = "Date"),
+                t(14f, 112f, 132f, 38f, 34f, T("h:mm"), wt = 500, col = ink, font = "inter", al = R, name = "Time"),
+            )
+        },
+        da("today_four", "Today and the next four days", 4, 2, Weather, Date) {
+            val cyan = 0xFF35D3E4L
+            listOf(
+                r(0f, 0f, 320f, 160f, lin(0xD9404E58, 0xD96B3F52, 20f), 28f, st = sk(1.5f, 0x5598E3DA), name = "Card"),
+                r(10f, 10f, 122f, 140f, lin(0xFF3E8C94, 0xFF2C5763, 90f), 20f, st = sk(1f, 0x8840DCE0), name = "Today panel"),
+                t(10f, 18f, 122f, 20f, 14f, P("Today"), wt = 500, col = cyan, font = "lexend", name = "Today"),
+                sky(49f, 46f, 44f, 36f, tint = null),
+                t(10f, 88f, 122f, 36f, 30f, Tmp, wt = 300, col = WHITE, font = "lexend", name = "Temperature"),
+                t(10f, 124f, 122f, 16f, 10f, P("Low "), w(WeatherField.Low), wt = 300, col = 0xB3FFFFFFL, font = "lexend", name = "Low"),
+            ) + (1..4).flatMap { i ->
+                val y = 11f + (i - 1) * 36f
+                listOf(
+                    r(140f, y, 170f, 30f, s(0x1FFFFFFF), 10f, st = sk(1f, 0x14FFFFFF), name = "Day row"),
+                    t(152f, y, 50f, 30f, 12f, D("shift:+${i}d:EEE"), wt = 400, col = 0xE6FFFFFFL, font = "lexend", al = L, name = "Day"),
+                    sky(208f, y + 7f, 20f, 16f, tint = null, day = i),
+                    t(244f, y, 56f, 30f, 13f, w(WeatherField.High, i), wt = 400, col = WHITE, font = "lexend", al = R, name = "High"),
+                )
+            }
+        },
+        da("arch_tiles", "Arch tiles: date, hour, minute, battery", 4, 2, Date, Clock, Battery) {
+            val dark = 0xFF3A3A3AL
+            fun tile(i: Int, col: Long, archTop: Boolean, big: TextSegment, label: String, small: TextSegment? = null): List<Layer> {
+                val x = 14f + i * 76f
+                val corners = if (archTop) CornerRadii(34f, 34f, 0f, 0f) else CornerRadii(0f, 0f, 34f, 34f)
+                return listOf(
+                    r(x, 31f, 68f, 98f, s(col), corners = corners, name = "Tile"),
+                    t(x, 40f, 68f, 50f, 42f, big, wt = 600, col = WHITE, font = "oswald", name = "Number"),
+                    t(x + 2f, 90f, 64f, 18f, 12f, small ?: P(label), wt = 500, col = WHITE, font = "oswald", sp = 0.12f, cs = Upper, name = label),
+                )
+            }
+            tile(0, dark, false, D("d"), "Month", D("MMM-EEE")) +
+                tile(1, 0xFF00A3FFL, true, T("HH"), "Hour") +
+                tile(2, dark, false, T("mm"), "Min") +
+                tile(3, 0xFFFF1A1AL, true, Bat, "Power")
+        },
     )
 }
