@@ -41,6 +41,14 @@ sealed interface TapAction {
     /** Opens the data plan popup: plan size, reset, and usage access. */
     @Serializable @SerialName("dataPlan")
     data object DataPlan : TapAction
+
+    /** Opens the water popup: the daily goal and how to be reminded. */
+    @Serializable @SerialName("waterPlan")
+    data object WaterPlan : TapAction
+
+    /** Logs one glass of water. */
+    @Serializable @SerialName("waterDrink")
+    data object WaterDrink : TapAction
 }
 
 @Serializable

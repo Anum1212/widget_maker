@@ -185,6 +185,13 @@ enum class Sky {
     /** Shares added up, so rings stacked from 12 o'clock draw one donut: the top two, then the top three. */
     Apps12Share("Top 2 apps share", DataValue("74%", number = 74.0)),
     Apps123Share("Top 3 apps share", DataValue("82%", number = 82.0)),
+    /** Water logged today, against the daily goal (numbers: litres). */
+    WaterDrunk("Water today", DataValue("1.25 L", number = 1.25)),
+    WaterGoal("Water goal", DataValue("2 L", number = 2.0)),
+    WaterLeft("Water left", DataValue("0.75 L", number = 0.75)),
+    WaterPercent("Water goal %", DataValue("63%", number = 63.0)),
+    /** The next reminder's time, or "Goal met", "Off", or "Set up". */
+    WaterNext("Next water reminder", DataValue("15:30")),
 }
 /** [MinutesUntil] is numeric, for rules like "event starts in under 15 minutes". */
 /** [StartTime] is "3:00 PM", [StartTime24] is "15:00". */

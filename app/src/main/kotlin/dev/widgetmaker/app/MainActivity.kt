@@ -56,6 +56,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Force-stopping the app clears its alarms, so opening it sets the water reminder again.
+        dev.widgetmaker.app.water.WaterReminders.sync(this)
         enableEdgeToEdge()
         val app = applicationContext
         val library = ProjectLibraryImpl.get(app)

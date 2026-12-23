@@ -181,7 +181,9 @@ object DataUsage {
         DeviceField.MobileDataUsed, DeviceField.MobileDataLeft, DeviceField.MobileDataPercent, DeviceField.WifiDataUsed, DeviceField.WifiDataPercent)
     private val SlowDevice = setOf(DeviceField.StorageUsed, DeviceField.StorageFree, DeviceField.StoragePercent,
         DeviceField.App1Name, DeviceField.App1Time, DeviceField.App1Share, DeviceField.App2Name, DeviceField.App2Time, DeviceField.App2Share,
-        DeviceField.App3Name, DeviceField.App3Time, DeviceField.App3Share, DeviceField.Apps12Share, DeviceField.Apps123Share)
+        DeviceField.App3Name, DeviceField.App3Time, DeviceField.App3Share, DeviceField.Apps12Share, DeviceField.Apps123Share,
+        // Drinks and reminders redraw by themselves; the hourly one is for the fresh start at midnight.
+        DeviceField.WaterDrunk, DeviceField.WaterLeft, DeviceField.WaterPercent, DeviceField.WaterNext)
 
     /** Fields that move every second while a song plays: the widget ticks for these while the screen is on. */
     val LiveMedia = setOf(MediaField.Position, MediaField.Progress, MediaField.Remaining, MediaField.Lyric, MediaField.LyricOrArtist)

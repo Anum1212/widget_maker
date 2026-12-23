@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.widgetmaker.editor.LocalDataSnapshot
 import dev.widgetmaker.editor.LocalRenderer
@@ -214,7 +215,7 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                 val mine = projects.orEmpty().filter { (it.edited || it.placed > 0) && words.isNotEmpty() && words.all { w -> w in it.name.lowercase() } }
                 val found = if (words.isEmpty()) emptyList() else Templates.gallery.filter { it.matches(words) }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(160.dp),
+                    columns = WidgetColumns,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -249,7 +250,7 @@ fun GalleryScreen(library: ProjectLibrary, onOpen: (String) -> Unit, onPin: (Str
                 val tab = Tabs[page]
                 LazyVerticalGrid(
                     state = grids[page],
-                    columns = GridCells.Adaptive(160.dp),
+                    columns = WidgetColumns,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -456,13 +457,22 @@ private fun ago(ms: Long): String {
 
 /** The tabs over the grid: everything, your own widgets, then one per topic. */
 enum class GalleryTab(val label: String, val topic: Topic?, val pack: String? = null) {
-    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"), Glass("Glass", null, "Glass"), Mono("Mono", null, "Mono"), Neon("Neon", null, "Neon"), Type("Type", null, "Type"), Phone("Phone", null, "Phone"), Daily("Daily", null, "Daily"), Gauges("Gauges", null, "Gauges"), Countdown("Countdown", null, "Countdown"), Sound("Sound", null, "Sound"), ThreeD("3D", null, "3D"), Skies("Skies", null, "Skies"), Tunes("Tunes", null, "Tunes"), Timer("Timer", null, "Timer"),
+    All("All", null), Mine("Mine", null), Mix("Mix", null, "Mix"), Digital("Digital", null, "Digital"), Glass("Glass", null, "Glass"), Mono("Mono", null, "Mono"), Neon("Neon", null, "Neon"), Type("Type", null, "Type"), Phone("Phone", null, "Phone"), Water("Water", null, "Water"), Daily("Daily", null, "Daily"), Gauges("Gauges", null, "Gauges"), Countdown("Countdown", null, "Countdown"), Sound("Sound", null, "Sound"), ThreeD("3D", null, "3D"), Skies("Skies", null, "Skies"), Tunes("Tunes", null, "Tunes"), Timer("Timer", null, "Timer"),
     Clock("Clock", Topic.Clock), Date("Date", Topic.Date), Weather("Weather", Topic.Weather), Sun("Sun & moon", Topic.Day),
     Notes("Notes", Topic.Notes), Calendar("Calendar", Topic.Calendar), Battery("Battery", Topic.Battery),
     Music("Music", Topic.Music),
 }
 
 private val Tabs = GalleryTab.entries
+
+/** Two widgets in a row on phones, up to four on tablets: a bigger screen shows bigger previews, not just more of them. */
+private object WidgetColumns : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val count = ((availableSize + spacing) / (240.dp.roundToPx() + spacing)).coerceIn(2, 4)
+        val room = availableSize - spacing * (count - 1)
+        return List(count) { room / count + if (it < room % count) 1 else 0 }
+    }
+}
 
 /** A ready-made design. Editing or placing it saves your own copy, which then shows under Mine. */
 @Composable

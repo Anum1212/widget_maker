@@ -49,7 +49,7 @@ object Templates {
     /** Starter designs offered in the "New widget" gallery. Each build makes fresh ids. */
     val gallery: List<Template> = TwelveHour.withTwins(listOf(
         Template("tilesorb", "Tiles & orb", "Time on white tiles over a dark card, with the date, weather and a time-of-day orb", 4, 2, ::tilesAndOrb, pack = "Tiles"),
-    ) + Clean.templates + Violet.templates + Combos.templates + Mix.templates + Digital.designs.map { it.template() } + LiquidGlass.designs.map { it.template() } + Mono.designs.map { it.template() } + Neon.designs.map { it.template() } + TypeSet.designs.map { it.template() } + PhoneSet.designs.map { it.template() } + DailySet.designs.map { it.template() } + GaugeSet.designs.map { it.template() } + CountdownSet.designs.map { it.template() } + SoundSet.designs.map { it.template() } + Glass3D.templates + Skies.designs.map { it.template() } + Tunes.designs.map { it.template() } + TimerSet.templates)
+    ) + Clean.templates + Violet.templates + Combos.templates + Mix.templates + Digital.designs.map { it.template() } + LiquidGlass.designs.map { it.template() } + Mono.designs.map { it.template() } + Neon.designs.map { it.template() } + TypeSet.designs.map { it.template() } + PhoneSet.designs.map { it.template() } + WaterSet.designs.map { it.template() } + DailySet.designs.map { it.template() } + GaugeSet.designs.map { it.template() } + CountdownSet.designs.map { it.template() } + SoundSet.designs.map { it.template() } + Glass3D.templates + Skies.designs.map { it.template() } + Tunes.designs.map { it.template() } + TimerSet.templates)
 
     /** The designs a fresh install starts with, in the widget list. */
     fun preinstalled(): List<WidgetProject> = listOf(tilesAndOrb())

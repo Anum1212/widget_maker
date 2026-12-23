@@ -112,6 +112,7 @@ class SystemEventsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         WidgetUpdater.refreshAll(context, force = true)
         RefreshScheduler.schedule(context)
+        dev.widgetmaker.app.water.WaterReminders.sync(context)
         // Timers that were running pick up again (or ring, if they ended meanwhile).
         val pending = goAsync()
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {

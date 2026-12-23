@@ -27,7 +27,8 @@ enum class GaugeSource(
     Brightness("Brightness", DataRef.Device(DeviceField.Brightness), 0f, 100f, "brightness", true),
     Daylight("Daylight", DataRef.Sun(SunField.DayProgress), 0f, 100f, "sun", true),
     MobileData("Mobile data", DataRef.Device(DeviceField.MobileDataPercent), 0f, 100f, "data", false, DataRef.Device(DeviceField.MobileDataUsed), TapAction.DataPlan),
-    WifiData("Wi-Fi data", DataRef.Device(DeviceField.WifiDataPercent), 0f, 100f, "wifi", false, DataRef.Device(DeviceField.WifiDataUsed), TapAction.DataPlan);
+    WifiData("Wi-Fi data", DataRef.Device(DeviceField.WifiDataPercent), 0f, 100f, "wifi", false, DataRef.Device(DeviceField.WifiDataUsed), TapAction.DataPlan),
+    Water("Water", DataRef.Device(DeviceField.WaterPercent), 0f, 100f, "drop", true, DataRef.Device(DeviceField.WaterDrunk), TapAction.WaterPlan);
 
     val target: GaugeTarget get() = GaugeTarget(label, ref, min, max, icon, higherIsBetter, chip = shows, tap = tap)
 
@@ -44,6 +45,7 @@ enum class GaugeSource(
             Brightness -> "Screen brightness"
             MobileData -> "SIM data used out of your plan. Tap the widget to set the plan or reset it"
             WifiData -> "Wi-Fi data used. Tap the widget to reset it or set when the gauge is full"
+            Water -> "Water you drank today. Tap the widget to log a glass, set your goal or set reminders"
         }
 
     companion object {

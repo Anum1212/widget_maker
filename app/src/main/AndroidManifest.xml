@@ -169,6 +169,15 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Water widgets: the goal and reminder popup, the reminder alarm and "I drank". -->
+        <activity
+            android:name=".water.WaterActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver android:name=".water.WaterReceiver" android:exported="false" />
+
         <!-- Timer widgets: the time setup popup, the countdown service and its backup alarm. -->
         <activity
             android:name=".timer.TimerSetupActivity"
