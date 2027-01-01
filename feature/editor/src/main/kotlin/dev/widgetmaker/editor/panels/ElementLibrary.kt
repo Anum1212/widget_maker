@@ -102,7 +102,7 @@ fun IconPanel(layer: Layer.Icon, tab: IconTab, state: EditorState, vm: EditorVie
         IconTab.Icon -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Illustrations", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (ArtIcons.all + ArtIcons.orbs).forEach { a ->
+                (ArtIcons.all + ArtIcons.orbs + ArtIcons.sea).forEach { a ->
                     ThumbnailTile(a.label, a.key == layer.icon, { vm.editSelected { (it as Layer.Icon).copy(icon = a.key) } }, size = 52.dp) {
                         Box(Modifier.fillMaxSize().background(if (layer.style == IconStyle.Neumorphic) SoftSurface else ThumbBackdrop)) {
                             LayerThumbnail(Layer.Icon(id = "a-${a.key}", frame = Frame(0f, 0f, 64f, 64f), icon = a.key, style = layer.style, fill = layer.fill), Modifier.fillMaxSize(), padding = 0.14f)

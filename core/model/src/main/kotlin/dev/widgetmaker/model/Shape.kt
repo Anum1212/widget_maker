@@ -54,6 +54,10 @@ sealed interface ShapeSpec {
     /** A scalloped "cookie" circle, as in Material 3 Expressive. [bumps] scallops, [depth] as a fraction of the radius. */
     @Serializable @SerialName("cookie")
     data class Cookie(val bumps: Int = 9, val depth: Float = 0.08f) : ShapeSpec
+
+    /** A drawing: SVG path data on a [w]×[h] canvas, stretched to the frame. Waves, torn paper, a turned corner. */
+    @Serializable @SerialName("drawn")
+    data class Drawn(val path: String, val w: Float, val h: Float) : ShapeSpec
 }
 
 @Serializable

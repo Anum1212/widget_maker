@@ -185,6 +185,21 @@ enum class Sky {
     /** Shares added up, so rings stacked from 12 o'clock draw one donut: the top two, then the top three. */
     Apps12Share("Top 2 apps share", DataValue("74%", number = 74.0)),
     Apps123Share("Top 3 apps share", DataValue("82%", number = 82.0)),
+    /** Today against yesterday up to the same time of day (number: minutes, below zero when less). */
+    ScreenChange("Screen time vs yesterday", DataValue("32m less than yesterday", number = -32.0)),
+    /** Per day, over the 6 days before today that have a count. */
+    ScreenAverage("Average screen time", DataValue("2h 24m", number = 144.0)),
+    /** Screen time as a share of the day so far. */
+    ScreenShare("Share of day on screen", DataValue("21%", number = 21.0)),
+    ScreenUnlocks("Unlocks today", DataValue("47", number = 47.0)),
+    /** The last 7 days as bar heights, oldest first; the longest day is 100. For bars, not text: see [ScreenUse.week]. */
+    ScreenBar1("Screen time bar, 6 days ago", DataValue("72%", number = 72.0)),
+    ScreenBar2("Screen time bar, 5 days ago", DataValue("55%", number = 55.0)),
+    ScreenBar3("Screen time bar, 4 days ago", DataValue("84%", number = 84.0)),
+    ScreenBar4("Screen time bar, 3 days ago", DataValue("48%", number = 48.0)),
+    ScreenBar5("Screen time bar, 2 days ago", DataValue("100%", number = 100.0)),
+    ScreenBar6("Screen time bar, yesterday", DataValue("90%", number = 90.0)),
+    ScreenBar7("Screen time bar, today", DataValue("66%", number = 66.0)),
     /** Water logged today, against the daily goal (numbers: litres). */
     WaterDrunk("Water today", DataValue("1.25 L", number = 1.25)),
     WaterGoal("Water goal", DataValue("2 L", number = 2.0)),
@@ -192,6 +207,12 @@ enum class Sky {
     WaterPercent("Water goal %", DataValue("63%", number = 63.0)),
     /** The next reminder's time, or "Goal met", "Off", or "Set up". */
     WaterNext("Next water reminder", DataValue("15:30")),
+    /** Water as cups of your glass size (see [Water.cups]). */
+    WaterCups("Cups today", DataValue("5", number = 5.0)),
+    WaterCupsGoal("Cups goal", DataValue("8", number = 8.0)),
+    /** The fun fact of the day, and the creature it is about (a [SeaCreature] label). */
+    FactText("Fun fact", DataValue("Octopuses have three hearts and blue blood.")),
+    FactCreature("Fun fact animal", DataValue("Octopus")),
 }
 /** [MinutesUntil] is numeric, for rules like "event starts in under 15 minutes". */
 /** [StartTime] is "3:00 PM", [StartTime24] is "15:00". */

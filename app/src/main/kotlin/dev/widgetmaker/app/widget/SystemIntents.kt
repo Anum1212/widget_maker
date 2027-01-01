@@ -38,6 +38,7 @@ object SystemIntents {
             SystemTarget.Alarms -> forTarget(target).takeIf { it.opens() } ?: Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
             SystemTarget.CalendarApp -> forTarget(target).takeIf { it.opens() }
                 ?: Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
+            SystemTarget.ScreenTime -> ScreenTimeActivity.intent(context)
             else -> forTarget(target)
         }
     }
@@ -72,6 +73,7 @@ object SystemIntents {
         SystemTarget.CalendarApp -> Intent(Intent.ACTION_VIEW, android.net.Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis()))
         SystemTarget.Weather -> Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=weather"))
         SystemTarget.Battery -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
+        SystemTarget.ScreenTime -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
     }
 }
 

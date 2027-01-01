@@ -124,29 +124,6 @@ internal object PhoneSet {
             ) + half(20f, "data", "Mobile", DeviceField.MobileDataUsed) + half(180f, "wifi", "Wi-Fi", DeviceField.WifiDataUsed))
                 .map { it.withTapAction(TapAction.DataPlan) }
         },
-        ph("screen_apps", "Screen time and top apps", 3, 3) {
-            val ink = 0xFF101213L
-            val blue = 0xFF3F7BFFL
-            val cyan = 0xFF3EC3E6L
-            val green = 0xFF4FDB8EL
-            // Stacked rings, all from 12 o'clock: the top three, then the top two, then the first, make one donut.
-            fun arc(f: DeviceField, col: Long, track: Long) = Layer.Progress(
-                id = newId(), name = "${f.label} arc", frame = Frame(134f, 118f, 94f, 94f), source = DataRef.Device(f),
-                fill = s(col), track = s(track), style = ProgressStyle.Ring(thickness = 20f, roundCaps = false),
-            )
-            fun legend(y: Float, col: Long, name: DeviceField) = listOf(
-                r(22f, y + 4f, 6f, 20f, s(col), 2f, name = "Key"),
-                t(36f, y, 92f, 28f, 15f, dv(name), wt = 600, col = ink, font = "outfit", al = L, name = name.label),
-            )
-            listOf(
-                r(0f, 0f, 240f, 240f, lin(0xE6EEF3F1, 0xE6C7E08F, 90f), 36f, name = "Card"),
-                t(22f, 22f, 196f, 24f, 18f, P("Screen time"), wt = 700, col = 0xFF5D6466L, font = "outfit", al = L),
-                t(20f, 46f, 204f, 52f, 42f, TextSegment.Chip(DataRef.ScreenTime), wt = 700, col = ink, font = "outfit", al = L, name = "Screen time"),
-                arc(DeviceField.Apps123Share, green, 0xFFA9B3BE),
-                arc(DeviceField.Apps12Share, cyan, 0x00000000),
-                arc(DeviceField.App1Share, blue, 0x00000000),
-            ) + legend(122f, blue, DeviceField.App1Name) + legend(156f, cyan, DeviceField.App2Name) + legend(190f, green, DeviceField.App3Name)
-        },
         ph("status", "Phone status", 4, 2) {
             fun cell(x: Float, label: String, pct: DeviceField, col: Long) = listOf(
                 ring(x, 18f, 72f, pct, col, 7f),

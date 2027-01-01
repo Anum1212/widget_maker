@@ -49,6 +49,14 @@ sealed interface TapAction {
     /** Logs one glass of water. */
     @Serializable @SerialName("waterDrink")
     data object WaterDrink : TapAction
+
+    /** Takes back the last glass of water. */
+    @Serializable @SerialName("waterUndo")
+    data object WaterUndo : TapAction
+
+    /** Moves the fun fact on to the next one. */
+    @Serializable @SerialName("nextFact")
+    data object NextFact : TapAction
 }
 
 @Serializable
@@ -59,5 +67,5 @@ enum class MediaCommand { PlayPause, Next, Previous, Back10, Forward10, VolumeUp
 enum class SystemTarget(val label: String) {
     Wifi("Wi-Fi"), Bluetooth("Bluetooth"), MobileData("Mobile data"), Volume("Sound & volume"), DoNotDisturb("Do Not Disturb"),
     Airplane("Airplane mode"), Location("Location"), Display("Display & rotation"), BatterySaver("Battery saver"), Alarms("Alarms"),
-    CalendarApp("Calendar app"), Weather("Weather app"), Battery("Battery usage"),
+    CalendarApp("Calendar app"), Weather("Weather app"), Battery("Battery usage"), ScreenTime("Screen time"),
 }

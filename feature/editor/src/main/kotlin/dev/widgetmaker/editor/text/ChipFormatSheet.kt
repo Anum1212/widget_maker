@@ -187,7 +187,7 @@ fun ChipFormatSheet(ref: DataRef, onChange: (DataRef) -> Unit, onDismiss: () -> 
                 is DataRef.WidgetState -> Text("Changes when this widget's toggle tap action fires.", style = MaterialTheme.typography.bodyMedium)
                 DataRef.Steps -> StepsSource()
                 is DataRef.Device -> {
-                    StyleGrid(dev.widgetmaker.model.DeviceField.entries.map { DataRef.Device(it, r.unit) to it.label }, r, data) { set(it) }
+                    StyleGrid((dev.widgetmaker.model.DeviceField.entries - dev.widgetmaker.model.ScreenUse.week.toSet()).map { DataRef.Device(it, r.unit) to it.label }, r, data) { set(it) }
                     if (r.field == dev.widgetmaker.model.DeviceField.PhoneTemp) {
                         Segmented(listOf(TempUnit.Celsius to "°C", TempUnit.Fahrenheit to "°F"), r.unit) { set(r.copy(unit = it)) }
                         Text("Android shares one temperature with apps: the battery's. It runs close to how warm the phone feels.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -371,6 +371,7 @@ fun StepsSource() {
  */
 @Composable
 private fun DevicePermission(field: dev.widgetmaker.model.DeviceField) {
+    if (field.name.startsWith("Screen") || field.name.startsWith("App")) return ScreenTimeSource()
     val context = LocalContext.current
     val (perm, title, detail) = when (field) {
         dev.widgetmaker.model.DeviceField.WifiName ->

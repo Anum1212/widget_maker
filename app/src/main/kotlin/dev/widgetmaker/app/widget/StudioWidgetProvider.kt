@@ -74,6 +74,10 @@ class StudioWidgetProvider : AppWidgetProvider() {
                 }
             }
             ACTION_TORCH -> async { Torch.toggle(context) }
+            ACTION_FACT -> async {
+                dev.widgetmaker.app.providers.FactSource.next(context)
+                WidgetUpdater.update(context, WidgetUpdater.widgetIds(context), force = false)
+            }
             ACTION_NOTE_TICK -> {
                 val projectId = intent.getStringExtra(EXTRA_PROJECT) ?: return
                 val layerId = intent.getStringExtra(EXTRA_LAYER) ?: return
@@ -154,6 +158,7 @@ class StudioWidgetProvider : AppWidgetProvider() {
         const val EXTRA_PROJECT = "project"
         const val ACTION_PINNED = "dev.widgetmaker.studio.PINNED"
         const val ACTION_TORCH = "dev.widgetmaker.studio.TORCH"
+        const val ACTION_FACT = "dev.widgetmaker.studio.NEXT_FACT"
         const val ACTION_NOTE_TICK = "dev.widgetmaker.studio.NOTE_TICK"
         const val EXTRA_LAYER = "layer"
         const val EXTRA_LINE = "line"

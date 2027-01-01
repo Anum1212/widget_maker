@@ -80,7 +80,9 @@ class CountdownTest {
             if (key != "co_line") assertTrue(key, CountdownField.Months in fields(full))
             assertEquals(listOf(ny), Countdowns.events(hours))
         }
-        val ring = all(Countdowns.design("co_rings", ny, CountdownUnit.Minutes)!!.layers).filterIsInstance<Layer.Progress>().single()
+        // Counts from the real clock, so the event has to lie ahead whenever this runs.
+        val ahead = CountdownEvent("Trip", LocalDateTime.now().plusDays(30).withNano(0).toString())
+        val ring = all(Countdowns.design("co_rings", ahead, CountdownUnit.Minutes)!!.layers).filterIsInstance<Layer.Progress>().single()
         assertTrue(ring.max > 1000f) // full from now: every minute left, not one hour
         assertEquals(null, Countdowns.design("da_lcd_clock", ny, CountdownUnit.Full))
     }

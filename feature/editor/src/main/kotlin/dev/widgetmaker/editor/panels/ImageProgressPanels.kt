@@ -142,6 +142,7 @@ private val ProgressSources = listOf<Pair<DataRef, String>>(
     DataRef.Device(dev.widgetmaker.model.DeviceField.RingVolume) to "Ring vol",
     DataRef.Device(dev.widgetmaker.model.DeviceField.Brightness) to "Brightness",
     DataRef.Device(dev.widgetmaker.model.DeviceField.WaterPercent) to "Water",
+    DataRef.Device(dev.widgetmaker.model.DeviceField.ScreenShare) to "Screen time",
 )
 
 @Composable

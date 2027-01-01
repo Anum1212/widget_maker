@@ -182,8 +182,10 @@ object DataUsage {
     private val SlowDevice = setOf(DeviceField.StorageUsed, DeviceField.StorageFree, DeviceField.StoragePercent,
         DeviceField.App1Name, DeviceField.App1Time, DeviceField.App1Share, DeviceField.App2Name, DeviceField.App2Time, DeviceField.App2Share,
         DeviceField.App3Name, DeviceField.App3Time, DeviceField.App3Share, DeviceField.Apps12Share, DeviceField.Apps123Share,
+        DeviceField.ScreenChange, DeviceField.ScreenAverage, DeviceField.ScreenShare, DeviceField.ScreenUnlocks,
+        DeviceField.ScreenBar1, DeviceField.ScreenBar2, DeviceField.ScreenBar3, DeviceField.ScreenBar4, DeviceField.ScreenBar5, DeviceField.ScreenBar6, DeviceField.ScreenBar7,
         // Drinks and reminders redraw by themselves; the hourly one is for the fresh start at midnight.
-        DeviceField.WaterDrunk, DeviceField.WaterLeft, DeviceField.WaterPercent, DeviceField.WaterNext)
+        DeviceField.WaterDrunk, DeviceField.WaterLeft, DeviceField.WaterPercent, DeviceField.WaterNext, DeviceField.WaterCups)
 
     /** Fields that move every second while a song plays: the widget ticks for these while the screen is on. */
     val LiveMedia = setOf(MediaField.Position, MediaField.Progress, MediaField.Remaining, MediaField.Lyric, MediaField.LyricOrArtist)
@@ -209,6 +211,7 @@ object DataUsage {
             refs.any { it is DataRef.Sun || it is DataRef.Alarm || it == DataRef.ScreenTime || (it is DataRef.Device && it.field in SlowDevice) } -> RefreshNeed.Hour
             refs.any { it is DataRef.Time } -> RefreshNeed.Hour
             refs.any { it is DataRef.Date || it is DataRef.Calendar } -> RefreshNeed.Day
+            refs.any { it is DataRef.Device && (it.field == DeviceField.FactText || it.field == DeviceField.FactCreature) } -> RefreshNeed.Day
             else -> RefreshNeed.Events
         }
     }

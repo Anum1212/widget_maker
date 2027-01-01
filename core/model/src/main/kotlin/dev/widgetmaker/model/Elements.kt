@@ -515,7 +515,7 @@ object Elements {
         add(Element("day_orb", "Time of day orb", ElementCategory.Art) { dayPartOrb() })
         add(Element("day_orb_paper", "Time of day orb · Paper cut", ElementCategory.Art) { dayPartOrb(IconStyle.Paper) })
         add(Element("moon_phase", "Moon phase", ElementCategory.Art) { moonArt() })
-        (ArtIcons.all + ArtIcons.orbs + ArtIcons.moonPhases).forEach { a ->
+        (ArtIcons.all + ArtIcons.orbs + ArtIcons.moonPhases + ArtIcons.sea).forEach { a ->
             add(Element(a.key, a.label, ElementCategory.Art) { Layer.Icon(id = newId(), name = a.label, frame = Frame(0f, 0f, 64f, 64f), icon = a.key) })
         }
 

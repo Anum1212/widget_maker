@@ -35,11 +35,11 @@ object WaterReminders {
         sync(context)
     }
 
-    /** Takes back a glass logged by mistake. */
+    /** Takes back a glass logged by mistake. The caller redraws the widgets. */
     fun undo(context: Context) {
         val log = WaterLog.get(context)
         log.add(-log.plan.glassMl)
-        changed(context)
+        sync(context)
     }
 
     fun save(context: Context, plan: WaterPlan) {
@@ -109,6 +109,9 @@ object WaterReminders {
     /** What a widget's "+" sends. */
     fun drinkIntent(context: Context, request: Int): PendingIntent = send(context, WaterReceiver.DRINK, request)
 
+    /** What a widget's take-back button sends. */
+    fun undoIntent(context: Context, request: Int): PendingIntent = send(context, WaterReceiver.UNDO, request)
+
     private fun send(context: Context, action: String, request: Int): PendingIntent = PendingIntent.getBroadcast(
         context, request, Intent(context, WaterReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
@@ -120,6 +123,7 @@ class WaterReceiver : BroadcastReceiver() {
         when (intent.action) {
             REMIND -> WaterReminders.remind(context)
             DRINK -> WaterReminders.drink(context)
+            UNDO -> WaterReminders.undo(context)
             else -> return
         }
         // Stay awake until the widgets show the new amount.
@@ -135,5 +139,6 @@ class WaterReceiver : BroadcastReceiver() {
     companion object {
         const val REMIND = "dev.widgetmaker.studio.WATER_REMIND"
         const val DRINK = "dev.widgetmaker.studio.WATER_DRINK"
+        const val UNDO = "dev.widgetmaker.studio.WATER_UNDO"
     }
 }

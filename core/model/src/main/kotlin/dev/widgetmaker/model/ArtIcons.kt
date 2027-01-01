@@ -272,7 +272,10 @@ object ArtIcons {
         ArtIcon("moon_$i", "Moon · $name", listOfNotNull(dark, lit?.let { ArtPart(it, light) }))
     }
 
-    private val byKey = (all + orbs + moonPhases).associateBy { it.key }
+    /** Sea creatures, each on its own. */
+    val sea: List<ArtIcon> = SeaArt.icons
+
+    private val byKey = (all + orbs + moonPhases + sea).associateBy { it.key }
     operator fun get(key: String): ArtIcon? = byKey[key]
 
     /** The illustration for each sky (night versions for clear and partly cloudy). */

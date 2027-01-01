@@ -149,7 +149,7 @@ private fun ShapeGeometryTab(layer: Layer.Shape, vm: EditorViewModel) {
                 LabeledSlider("Scallops", spec.bumps.toFloat(), 4f..16f, { n -> vm.editSelected("bumps") { (it as Layer.Shape).copy(shape = spec.copy(bumps = n.roundToInt())) } })
                 LabeledSlider("Depth", spec.depth * 100f, 2f..25f, { d -> vm.editSelected("cdepth") { (it as Layer.Shape).copy(shape = spec.copy(depth = d / 100f)) } }, { "${it.roundToInt()}%" })
             }
-            ShapeSpec.Ellipse, ShapeSpec.Pill -> Unit
+            ShapeSpec.Ellipse, ShapeSpec.Pill, is ShapeSpec.Drawn -> Unit
         }
         MoreOptions("shape-${layer.id}") {
             if (spec is ShapeSpec.Rectangle) CornerEditor(spec.corners, maxR) { c, k -> vm.editSelected(k) { (it as Layer.Shape).copy(shape = ShapeSpec.Rectangle(c)) } }

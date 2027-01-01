@@ -62,6 +62,9 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <!-- A tap on a screen time widget opens the phone's own screen time page. -->
+        <package android:name="com.google.android.apps.wellbeing" />
+        <package android:name="com.samsung.android.forest" />
         <!-- Widget taps open the clock, calendar and battery screens. -->
         <intent>
             <action android:name="android.intent.action.SHOW_ALARMS" />
@@ -164,6 +167,14 @@
         <!-- The data plan popup a data gauge opens. -->
         <activity
             android:name=".widget.DataPlanActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Screen time widgets: opens the phone's screen time page, or usage access while it is off. -->
+        <activity
+            android:name=".widget.ScreenTimeActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""

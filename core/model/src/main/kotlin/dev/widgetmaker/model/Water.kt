@@ -50,6 +50,14 @@ object Water {
     /** "2", "1.25": litres without the unit. */
     fun plainLitres(ml: Int): String = java.math.BigDecimal(ml).movePointLeft(3).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().let { if (it.signum() == 0) "0" else it.toPlainString() }
 
+    /** [drunkMl] of [goalMl] in cups of [glassMl]. The goal rounds up, and the count only reaches it once the goal is met. */
+    fun cups(drunkMl: Int, goalMl: Int, glassMl: Int): Pair<Int, Int> {
+        val glass = glassMl.coerceAtLeast(1)
+        val goal = (goalMl + glass - 1) / glass
+        val had = Math.round(drunkMl / glass.toFloat())
+        return (if (drunkMl < goalMl) had.coerceAtMost(goal - 1) else had.coerceAtLeast(goal)) to goal
+    }
+
     /** "45 min", "1 h", "1 h 30 min". */
     fun span(min: Int): String = listOfNotNull((min / 60).takeIf { it > 0 }?.let { "$it h" }, (min % 60).takeIf { it > 0 }?.let { "$it min" }).joinToString(" ").ifEmpty { "0 min" }
 
@@ -121,7 +129,38 @@ internal object WaterSet {
     private fun label(x: Float, y: Float, w: Float, size: Float, vararg s: TextSegment, al: Alignment9 = MixKit.L) =
         MixKit.t(x, y, w, 20f, size, *s, wt = 500, col = DIM, font = "outfit", al = al)
 
+    private fun wave(y: Float, h: Float, path: String, col: Long) = Layer.Shape(
+        id = newId(), name = "Wave", frame = Frame(0f, y, 160f, h), shape = ShapeSpec.Drawn(path, 160f, 60f), fill = MixKit.s(col),
+    )
+
     val designs = listOf(
+        wa("tracker", "Water tracker", 2, 2) {
+            val navy = 0xFF143878L
+            listOf(
+                // One masked group: the waves keep the card's round corners at any size.
+                Layer.Group(
+                    id = newId(), name = "Card", frame = Frame(0f, 0f, 160f, 160f), mask = ShapeSpec.Rectangle(CornerRadii.all(28f)),
+                    children = listOf(
+                        MixKit.r(0f, 0f, 160f, 160f, MixKit.s(navy), name = "Background"),
+                        wave(100f, 60f, "M0,6 C18,-1 34,-1 54,6 C72,13 86,13 104,6 C124,-1 142,-1 160,6 V60 H0 Z", 0xFF1B4E9B),
+                        wave(113f, 47f, "M0,12 C14,13 26,9 38,4 C54,-1 70,0 88,6 C108,15 138,12 160,1 V60 H0 Z", 0xFF2161C0),
+                    ),
+                ),
+                Layer.Group(
+                    id = newId(), name = "Cups label", frame = Frame(18f, 16f, 110f, 20f),
+                    children = listOf(MixKit.ic("drop", 0f, 2f, 16f, 16f), MixKit.t(23f, 0f, 87f, 20f, 13.5f, MixKit.P("Cups today"), col = 0xE6FFFFFFL, font = "sans", al = MixKit.L, name = "Label")),
+                ),
+                MixKit.t(18f, 38f, 126f, 40f, 32f, dv(DeviceField.WaterCups), MixKit.P(" of "), dv(DeviceField.WaterCupsGoal), wt = 700, font = "sans", al = MixKit.L, name = "Cups"),
+                Layer.Group(
+                    id = newId(), name = "Take back a cup", frame = Frame(14f, 110f, 36f, 36f), tapAction = TapAction.WaterUndo,
+                    children = listOf(MixKit.o(0.5f, 0.5f, 35f, 35f, null, st = MixKit.sk(1f, 0xCCFFFFFFL), name = "Ring"), MixKit.ic("undo", 10f, 10f, 16f, 16f)),
+                ),
+                Layer.Group(
+                    id = newId(), name = "Add a cup", frame = Frame(61f, 110f, 85f, 36f), tapAction = TapAction.WaterDrink,
+                    children = listOf(MixKit.r(0f, 0f, 85f, 36f, MixKit.s(MixKit.W), 18f, name = "Button"), MixKit.ic("plus", 16f, 9f, 18f, 18f, navy), MixKit.t(39f, 6f, 34f, 24f, 14f, MixKit.P("Cup"), wt = 600, col = navy, font = "sans", al = MixKit.L, name = "Cup")),
+                ),
+            )
+        },
         wa("glass", "Water glass", 2, 2) {
             listOf(
                 Layer.Progress(

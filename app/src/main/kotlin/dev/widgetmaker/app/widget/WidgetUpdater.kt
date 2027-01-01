@@ -404,6 +404,11 @@ object WidgetUpdater {
             // Before the goal and reminders are chosen, the button opens the setup too.
             TapAction.WaterDrink -> if (dev.widgetmaker.app.water.WaterLog.get(context).isSetUp) dev.widgetmaker.app.water.WaterReminders.drinkIntent(context, request)
                 else PendingIntent.getActivity(context, request, dev.widgetmaker.app.water.WaterActivity.intent(context), flags)
+            TapAction.WaterUndo -> if (dev.widgetmaker.app.water.WaterLog.get(context).isSetUp) dev.widgetmaker.app.water.WaterReminders.undoIntent(context, request)
+                else PendingIntent.getActivity(context, request, dev.widgetmaker.app.water.WaterActivity.intent(context), flags)
+            TapAction.NextFact -> PendingIntent.getBroadcast(
+                context, request, Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgetProvider.ACTION_FACT), flags,
+            )
             is TapAction.Timer -> {
                 // A timer that isn't set yet has nothing to start: its play key opens the setup too.
                 val setup = action.command == dev.widgetmaker.model.TimerCommand.Setup ||

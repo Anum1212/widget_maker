@@ -62,6 +62,7 @@ class WaterLog private constructor(private val context: Context) {
         val had = drunkMl
         val left = (p.goalMl - had).coerceAtLeast(0)
         val pct = (had * 100.0 / p.goalMl).coerceAtMost(100.0)
+        val (cups, cupsGoal) = Water.cups(had, p.goalMl, p.glassMl)
         val now = LocalDateTime.now()
         val nextText = when {
             !isSetUp -> "Set up"
@@ -76,6 +77,8 @@ class WaterLog private constructor(private val context: Context) {
             DeviceField.WaterLeft to ml(left),
             DeviceField.WaterPercent to DataValue("${pct.roundToInt()}%", number = pct),
             DeviceField.WaterNext to DataValue(nextText),
+            DeviceField.WaterCups to DataValue("$cups", number = cups.toDouble()),
+            DeviceField.WaterCupsGoal to DataValue("$cupsGoal", number = cupsGoal.toDouble()),
         )
     }
 

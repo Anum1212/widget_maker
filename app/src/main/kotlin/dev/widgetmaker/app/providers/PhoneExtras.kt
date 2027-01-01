@@ -2,7 +2,6 @@ package dev.widgetmaker.app.providers
 
 import android.app.AlarmManager
 import android.app.AppOpsManager
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -11,7 +10,6 @@ import android.provider.Settings
 import dev.widgetmaker.model.Place
 import dev.widgetmaker.model.Places
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -55,15 +53,5 @@ class PhoneExtras(private val context: Context) {
     fun usageAccessIntent(): Intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
 
     /** Minutes apps were on screen today, home screen excluded. Null without usage access. */
-    fun screenMinutes(): Long? {
-        if (!hasUsageAccess()) return null
-        return runCatching {
-            val usm = context.getSystemService(UsageStatsManager::class.java)
-            val start = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val home = context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
-            usm.queryAndAggregateUsageStats(start, System.currentTimeMillis()).values
-                .filter { it.packageName != home }
-                .sumOf { it.totalTimeInForeground } / 60_000L
-        }.getOrNull()
-    }
+    fun screenMinutes(): Long? = AppUsage.get(context).screenMinutes()
 }

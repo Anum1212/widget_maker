@@ -81,6 +81,9 @@ object ShapePaths {
             is ShapeSpec.Arch -> arch(p, w, h, spec.bottomRadius)
             is ShapeSpec.Blob -> blob(p, w, h, spec)
             is ShapeSpec.Cookie -> cookie(p, w, h, spec)
+            is ShapeSpec.Drawn -> runCatching { androidx.core.graphics.PathParser.createPathFromPathData(spec.path) }.getOrNull()?.let { drawn ->
+                drawn.transform(Matrix().apply { setScale(w / spec.w.coerceAtLeast(0.01f), h / spec.h.coerceAtLeast(0.01f)) }, p)
+            }
         }
         return p
     }

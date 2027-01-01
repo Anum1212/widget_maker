@@ -132,7 +132,7 @@ private fun WaterCard(log: WaterLog, onDone: () -> Unit) {
                     Text("Water today", style = MaterialTheme.typography.titleMedium, color = dim)
                     Text(Water.litres(drunk), style = MaterialTheme.typography.headlineMedium)
                 }
-                IconButton(enabled = drunk > 0, onClick = { WaterReminders.undo(context); drunk = log.drunkMl }) { Sign("−", "Take back a glass") }
+                IconButton(enabled = drunk > 0, onClick = { WaterReminders.undo(context); StudioWidgetProvider.refreshAll(context.applicationContext); drunk = log.drunkMl }) { Sign("−", "Take back a glass") }
                 FilledTonalButton(onClick = {
                     WaterReminders.drink(context)
                     StudioWidgetProvider.refreshAll(context.applicationContext)

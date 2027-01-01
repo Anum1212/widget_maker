@@ -680,6 +680,7 @@ internal object DailySet {
             } + listOf(o(14f, 202f, 104f, 104f, s(navy), name = "Face")) +
                 MixKit.hands(104f, 14f, 202f, hour = ice, minute = 0xFFFFFFFF, center = ice)
         },
+        da("fun_fact", "Fun fact calendar", 2, 2, Date) { FunFactCalendar.layers() },
         da("soft_card", "Soft card: weather, date and time", 2, 2, Weather, Date, Clock) {
             val ink = 0xFF111214L
             listOf(

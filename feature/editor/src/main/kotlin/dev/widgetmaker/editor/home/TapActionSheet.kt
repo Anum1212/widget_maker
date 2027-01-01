@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalDrink
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Apps
@@ -101,6 +103,8 @@ fun TapAction?.describe(appLabel: (String) -> String = { it }): String = when (t
     TapAction.DataPlan -> "Opens your data plan: size, reset and usage access"
     TapAction.WaterPlan -> "Opens your water goal and reminders"
     TapAction.WaterDrink -> "Logs a glass of water"
+    TapAction.WaterUndo -> "Takes back a glass of water"
+    TapAction.NextFact -> "Shows the next fun fact"
     is TapAction.Timer -> when (command) {
         dev.widgetmaker.model.TimerCommand.Toggle -> "Starts or pauses the timer"
         dev.widgetmaker.model.TimerCommand.Reset -> "Resets the timer"
@@ -157,6 +161,8 @@ fun TapActionSheet(layer: Layer, vm: EditorViewModel, onDismiss: () -> Unit) {
             Option(Icons.Rounded.SwapVert, "Data plan", "Set the mobile plan size or reset the data count", current == TapAction.DataPlan) { set(TapAction.DataPlan) }
             Option(Icons.Rounded.WaterDrop, "Water goal", "Set the daily goal and how to be reminded", current == TapAction.WaterPlan) { set(TapAction.WaterPlan) }
             Option(Icons.Rounded.LocalDrink, "Drink a glass", "Adds one glass of water to today", current == TapAction.WaterDrink) { set(TapAction.WaterDrink) }
+            Option(Icons.AutoMirrored.Rounded.Undo, "Take back a glass", "Removes one glass of water from today", current == TapAction.WaterUndo) { set(TapAction.WaterUndo) }
+            Option(Icons.Rounded.Lightbulb, "Next fun fact", "For designs with a fun fact", current == TapAction.NextFact) { set(TapAction.NextFact) }
             val key = (current as? TapAction.ToggleState)?.key ?: layer.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "toggle" }
             Option(
                 Icons.Rounded.ToggleOn, "Switch on / off",
